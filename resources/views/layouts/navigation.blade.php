@@ -6,15 +6,22 @@
     </script>
 
     @php
+        // Enlaces de la sección inventario (Etiquetas solo visible para Administrador y Superadmin)
+        $inventarioLinks = [
+            ['mobiliario.index', 'mobiliario.*', 'fa-couch', 'Mobiliario'],
+            ['dispositivos.index', 'dispositivos.*', 'fa-laptop', 'Dispositivos'],
+        ];
+
+        if (Auth::user()?->esAdministrador()) {
+            $inventarioLinks[] = ['etiquetas.index', 'etiquetas.*', 'fa-tags', 'Etiquetas'];
+        }
+
         // Menú agrupado por secciones: [ruta, patrón para marcar activo, ícono, texto]
         $menu = [
             'General' => [
                 ['dashboard', 'dashboard', 'fa-tachometer-alt', 'Dashboard'],
             ],
-            'Inventario' => [
-                ['mobiliario.index', 'mobiliario.*', 'fa-couch', 'Mobiliario'],
-                ['dispositivos.index', 'dispositivos.*', 'fa-laptop', 'Dispositivos'],
-            ],
+            'Inventario' => $inventarioLinks,
             'Gestión' => [
                 ['empleados.index', 'empleados.*', 'fa-users', 'Empleados'],
                 ['asignaciones.index', 'asignaciones.*', 'fa-handshake', 'Asignaciones'],

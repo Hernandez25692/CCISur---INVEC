@@ -1,11 +1,21 @@
 <?php
 
 use App\Http\Controllers\AsignacionController;
+use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DevolucionController;
 use App\Http\Controllers\DispositivoController;
+use App\Http\Controllers\EmpleadoController;
+use App\Http\Controllers\EtiquetaController;
+use App\Http\Controllers\MantenimientoDispositivoController;
+use App\Http\Controllers\MantenimientoMobiliarioController;
 use App\Http\Controllers\MobiliarioController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
+use App\Models\Dispositivo;
+use App\Models\Empleado;
+use App\Models\Mobiliario;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Ruta raíz: redirige al dashboard si ya está autenticado o al login
@@ -30,7 +40,7 @@ Route::middleware(['auth'])->group(function () {
 // Rutas protegidas (solo autenticados)
 Route::middleware(['auth'])->group(function () {
     // Establecer contraseña obligatoria de primer inicio de sesión
-    Route::post('/primer-cambio-password', [\App\Http\Controllers\Auth\PasswordController::class, 'primerCambioPassword'])->name('primer-cambio-password');
+    Route::post('/primer-cambio-password', [PasswordController::class, 'primerCambioPassword'])->name('primer-cambio-password');
 
     // Gestión de usuarios del sistema (exclusivo para el Superadministrador)
     Route::middleware(['can:superadmin'])->group(function () {
@@ -39,31 +49,38 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // CRUD de recursos
-    Route::get('/mobiliario/bajas/exportar', [\App\Http\Controllers\MobiliarioController::class, 'exportarBajas'])->name('mobiliario.bajas.exportar');
-    Route::get('/mobiliario/bajas', [\App\Http\Controllers\MobiliarioController::class, 'bajas'])->name('mobiliario.bajas');
-    Route::get('/mobiliario/exportar', [\App\Http\Controllers\MobiliarioController::class, 'exportar'])->name('mobiliario.exportar');
-    Route::post('/mobiliario/{id}/reactivar', [\App\Http\Controllers\MobiliarioController::class, 'reactivar'])->name('mobiliario.reactivar');
-    Route::post('/mobiliario/{mobiliario}/mantenimientos', [\App\Http\Controllers\MantenimientoMobiliarioController::class, 'store'])->name('mobiliario.mantenimientos.store');
-    Route::post('/mobiliario/mantenimientos/{mantenimiento}/finalizar', [\App\Http\Controllers\MantenimientoMobiliarioController::class, 'finalizar'])->name('mobiliario.mantenimientos.finalizar');
-    Route::post('/mobiliario/mantenimientos/{mantenimiento}/cancelar', [\App\Http\Controllers\MantenimientoMobiliarioController::class, 'cancelar'])->name('mobiliario.mantenimientos.cancelar');
-    Route::get('/mobiliario/{mobiliario}/historial', [\App\Http\Controllers\MobiliarioController::class, 'historial'])->withTrashed()->name('mobiliario.historial');
+    Route::get('/mobiliario/bajas/exportar', [MobiliarioController::class, 'exportarBajas'])->name('mobiliario.bajas.exportar');
+    Route::get('/mobiliario/bajas', [MobiliarioController::class, 'bajas'])->name('mobiliario.bajas');
+    Route::get('/mobiliario/exportar', [MobiliarioController::class, 'exportar'])->name('mobiliario.exportar');
+    Route::post('/mobiliario/{id}/reactivar', [MobiliarioController::class, 'reactivar'])->name('mobiliario.reactivar');
+    Route::post('/mobiliario/{mobiliario}/mantenimientos', [MantenimientoMobiliarioController::class, 'store'])->name('mobiliario.mantenimientos.store');
+    Route::post('/mobiliario/mantenimientos/{mantenimiento}/finalizar', [MantenimientoMobiliarioController::class, 'finalizar'])->name('mobiliario.mantenimientos.finalizar');
+    Route::post('/mobiliario/mantenimientos/{mantenimiento}/cancelar', [MantenimientoMobiliarioController::class, 'cancelar'])->name('mobiliario.mantenimientos.cancelar');
+    Route::get('/mobiliario/{mobiliario}/historial', [MobiliarioController::class, 'historial'])->withTrashed()->name('mobiliario.historial');
     Route::resource('mobiliario', MobiliarioController::class);
 
-    Route::get('/dispositivos/bajas/exportar', [\App\Http\Controllers\DispositivoController::class, 'exportarBajas'])->name('dispositivos.bajas.exportar');
-    Route::get('/dispositivos/bajas', [\App\Http\Controllers\DispositivoController::class, 'bajas'])->name('dispositivos.bajas');
-    Route::get('/dispositivos/exportar', [\App\Http\Controllers\DispositivoController::class, 'exportar'])->name('dispositivos.exportar');
-    Route::post('/dispositivos/{id}/reactivar', [\App\Http\Controllers\DispositivoController::class, 'reactivar'])->name('dispositivos.reactivar');
-    Route::get('/dispositivos/{dispositivo}/historial', [\App\Http\Controllers\DispositivoController::class, 'historial'])->withTrashed()->name('dispositivos.historial');
-    Route::post('/dispositivos/cambios-hardware/{cambio}/revertir', [\App\Http\Controllers\DispositivoController::class, 'revertirCambioHardware'])->name('dispositivos.cambios-hardware.revertir');
-    Route::get('/dispositivos/cambios-hardware/{cambio}/constancia-pdf', [\App\Http\Controllers\DispositivoController::class, 'constanciaCambioHardwarePdf'])->name('dispositivos.cambios-hardware.pdf');
-    Route::post('/dispositivos/{dispositivo}/mantenimientos', [\App\Http\Controllers\MantenimientoDispositivoController::class, 'store'])->name('dispositivos.mantenimientos.store');
-    Route::post('/dispositivos/mantenimientos/{mantenimiento}/finalizar', [\App\Http\Controllers\MantenimientoDispositivoController::class, 'finalizar'])->name('dispositivos.mantenimientos.finalizar');
-    Route::post('/dispositivos/mantenimientos/{mantenimiento}/cancelar', [\App\Http\Controllers\MantenimientoDispositivoController::class, 'cancelar'])->name('dispositivos.mantenimientos.cancelar');
+    // Módulo de Impresión de Etiquetas de Inventario (Pliegos Carta 24x y unitarias)
+    Route::middleware(['can:admin'])->group(function () {
+        Route::get('/etiquetas', [EtiquetaController::class, 'index'])->name('etiquetas.index');
+        Route::post('/etiquetas/pdf', [EtiquetaController::class, 'generarPdf'])->name('etiquetas.pdf');
+        Route::get('/etiquetas/individual/{tipo}/{id}', [EtiquetaController::class, 'individual'])->name('etiquetas.individual');
+    });
+
+    Route::get('/dispositivos/bajas/exportar', [DispositivoController::class, 'exportarBajas'])->name('dispositivos.bajas.exportar');
+    Route::get('/dispositivos/bajas', [DispositivoController::class, 'bajas'])->name('dispositivos.bajas');
+    Route::get('/dispositivos/exportar', [DispositivoController::class, 'exportar'])->name('dispositivos.exportar');
+    Route::post('/dispositivos/{id}/reactivar', [DispositivoController::class, 'reactivar'])->name('dispositivos.reactivar');
+    Route::get('/dispositivos/{dispositivo}/historial', [DispositivoController::class, 'historial'])->withTrashed()->name('dispositivos.historial');
+    Route::post('/dispositivos/cambios-hardware/{cambio}/revertir', [DispositivoController::class, 'revertirCambioHardware'])->name('dispositivos.cambios-hardware.revertir');
+    Route::get('/dispositivos/cambios-hardware/{cambio}/constancia-pdf', [DispositivoController::class, 'constanciaCambioHardwarePdf'])->name('dispositivos.cambios-hardware.pdf');
+    Route::post('/dispositivos/{dispositivo}/mantenimientos', [MantenimientoDispositivoController::class, 'store'])->name('dispositivos.mantenimientos.store');
+    Route::post('/dispositivos/mantenimientos/{mantenimiento}/finalizar', [MantenimientoDispositivoController::class, 'finalizar'])->name('dispositivos.mantenimientos.finalizar');
+    Route::post('/dispositivos/mantenimientos/{mantenimiento}/cancelar', [MantenimientoDispositivoController::class, 'cancelar'])->name('dispositivos.mantenimientos.cancelar');
     Route::resource('dispositivos', DispositivoController::class);
 
-    Route::get('/empleados/bajas', [\App\Http\Controllers\EmpleadoController::class, 'bajas'])->name('empleados.bajas');
-    Route::post('/empleados/{id}/reactivar', [\App\Http\Controllers\EmpleadoController::class, 'reactivar'])->name('empleados.reactivar');
-    Route::resource('empleados', \App\Http\Controllers\EmpleadoController::class);
+    Route::get('/empleados/bajas', [EmpleadoController::class, 'bajas'])->name('empleados.bajas');
+    Route::post('/empleados/{id}/reactivar', [EmpleadoController::class, 'reactivar'])->name('empleados.reactivar');
+    Route::resource('empleados', EmpleadoController::class);
 
     Route::get('/asignaciones/bajas/exportar', [AsignacionController::class, 'exportarBajas'])->name('asignaciones.bajas.exportar');
     Route::get('/asignaciones/bajas', [AsignacionController::class, 'bajas'])->name('asignaciones.bajas');
@@ -84,28 +101,28 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/reportes/asignados/exportar', fn () => redirect()->route('asignaciones.exportar', request()->query()))->name('reportes.asignados.exportar');
     Route::get('/reportes/disponibles/exportar', fn () => redirect()->route('dispositivos.exportar', request()->query()))->name('reportes.disponibles.exportar');
 
-    Route::get('/empleados/{empleado}/historial', [\App\Http\Controllers\EmpleadoController::class, 'historial'])->withTrashed()->name('empleados.historial');
-    Route::get('/asignaciones/empleado/{empleado}', [\App\Http\Controllers\EmpleadoController::class, 'historial'])->withTrashed()->name('asignaciones.historial');
+    Route::get('/empleados/{empleado}/historial', [EmpleadoController::class, 'historial'])->withTrashed()->name('empleados.historial');
+    Route::get('/asignaciones/empleado/{empleado}', [EmpleadoController::class, 'historial'])->withTrashed()->name('asignaciones.historial');
 
-    Route::get('/devoluciones/bajas/exportar', [\App\Http\Controllers\DevolucionController::class, 'exportarBajas'])->name('devoluciones.bajas.exportar');
-    Route::get('/devoluciones/bajas', [\App\Http\Controllers\DevolucionController::class, 'bajas'])->name('devoluciones.bajas');
-    Route::get('/devoluciones/exportar', [\App\Http\Controllers\DevolucionController::class, 'exportar'])->name('devoluciones.exportar');
-    Route::post('/devoluciones/{id}/restore', [\App\Http\Controllers\DevolucionController::class, 'restore'])->name('devoluciones.restore');
+    Route::get('/devoluciones/bajas/exportar', [DevolucionController::class, 'exportarBajas'])->name('devoluciones.bajas.exportar');
+    Route::get('/devoluciones/bajas', [DevolucionController::class, 'bajas'])->name('devoluciones.bajas');
+    Route::get('/devoluciones/exportar', [DevolucionController::class, 'exportar'])->name('devoluciones.exportar');
+    Route::post('/devoluciones/{id}/restore', [DevolucionController::class, 'restore'])->name('devoluciones.restore');
     Route::get('/devoluciones/{id}/restore', fn ($id) => redirect()->route('devoluciones.show', $id));
-    Route::resource('devoluciones', \App\Http\Controllers\DevolucionController::class)
+    Route::resource('devoluciones', DevolucionController::class)
         ->except(['edit', 'update'])
         ->parameters(['devoluciones' => 'devolucion']);
-    Route::get('devoluciones/{devolucion}/pdf', [\App\Http\Controllers\DevolucionController::class, 'pdf'])->withTrashed()->name('devoluciones.pdf');
-    Route::get('devoluciones/{devolucion}', [\App\Http\Controllers\DevolucionController::class, 'show'])->withTrashed()->name('devoluciones.show');
+    Route::get('devoluciones/{devolucion}/pdf', [DevolucionController::class, 'pdf'])->withTrashed()->name('devoluciones.pdf');
+    Route::get('devoluciones/{devolucion}', [DevolucionController::class, 'show'])->withTrashed()->name('devoluciones.show');
 
     // APIs para formularios dinámicos y búsquedas ágiles
-    Route::get('/api/buscar-empleados', function (\Illuminate\Http\Request $request) {
+    Route::get('/api/buscar-empleados', function (Request $request) {
         $q = trim((string) $request->input('q'));
-        $query = \App\Models\Empleado::query();
+        $query = Empleado::query();
 
         if ($q !== '') {
             $qSafe = addcslashes($q, '%_\\');
-            $qClean = addcslashes(\App\Models\Empleado::normalizarIdentidad($q), '%_\\');
+            $qClean = addcslashes(Empleado::normalizarIdentidad($q), '%_\\');
 
             $query->where(function ($sub) use ($qSafe, $qClean): void {
                 $sub->where('nombre_completo', 'like', "%{$qSafe}%")
@@ -126,8 +143,8 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/api/categorias-items/{tipo}', function (string $tipo) {
         $model = $tipo === 'mobiliario'
-            ? \App\Models\Mobiliario::query()
-            : ($tipo === 'dispositivo' ? \App\Models\Dispositivo::query() : null);
+            ? Mobiliario::query()
+            : ($tipo === 'dispositivo' ? Dispositivo::query() : null);
 
         if (! $model) {
             return response()->json([]);
@@ -143,14 +160,14 @@ Route::middleware(['auth'])->group(function () {
         return response()->json($categorias);
     });
 
-    Route::get('/api/buscar-items/{tipo}', function (string $tipo, \Illuminate\Http\Request $request) {
+    Route::get('/api/buscar-items/{tipo}', function (string $tipo, Request $request) {
         $categoria = trim((string) $request->input('categoria'));
         $q = trim((string) $request->input('q'));
         $forzarId = $request->input('id');
 
         $baseQuery = $tipo === 'mobiliario'
-            ? \App\Models\Mobiliario::query()
-            : ($tipo === 'dispositivo' ? \App\Models\Dispositivo::query() : null);
+            ? Mobiliario::query()
+            : ($tipo === 'dispositivo' ? Dispositivo::query() : null);
 
         if (! $baseQuery) {
             return response()->json([]);
@@ -195,8 +212,8 @@ Route::middleware(['auth'])->group(function () {
         $forzarId = request('id');
 
         $baseQuery = $tipo === 'mobiliario'
-            ? \App\Models\Mobiliario::query()
-            : ($tipo === 'dispositivo' ? \App\Models\Dispositivo::query() : null);
+            ? Mobiliario::query()
+            : ($tipo === 'dispositivo' ? Dispositivo::query() : null);
 
         if (! $baseQuery) {
             return [];

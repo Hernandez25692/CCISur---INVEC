@@ -254,6 +254,14 @@
                                     </td>
                                     <td class="px-4 py-3 whitespace-nowrap text-right">
                                         <div class="inline-flex items-center justify-end gap-1.5">
+                                            <a href="{{ route('etiquetas.individual', ['tipo' => 'mobiliario', 'id' => $m->id]) }}"
+                                                target="_blank"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-xs font-semibold hover:bg-brand-navy hover:text-white transition"
+                                                title="Imprimir etiqueta institucional">
+                                                <i class="fas fa-print text-xs"></i>
+                                                <span>Etiqueta</span>
+                                            </a>
+
                                             <a href="{{ route('mobiliario.historial', $m->id) }}"
                                                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-navy-50 text-brand-navy text-xs font-semibold hover:bg-brand-navy hover:text-white transition"
                                                 title="Ver hoja de vida e historial de actas">

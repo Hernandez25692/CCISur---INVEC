@@ -49,6 +49,14 @@
                             Editar Mueble
                         </a>
 
+                        <a href="{{ route('etiquetas.individual', ['tipo' => 'mobiliario', 'id' => $mobiliario->id]) }}"
+                            target="_blank"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-brand-navy text-xs font-semibold shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-gold transition"
+                            title="Imprimir etiqueta adhesiva">
+                            <i class="fas fa-tag text-xs text-brand-gold-600" aria-hidden="true"></i>
+                            Imprimir Etiqueta
+                        </a>
+
                         @if (! $mantenimientoActivo)
                             <button type="button" @click="modalMantenimiento = true"
                                 class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-amber-500 text-white text-xs font-semibold shadow-sm hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-400 transition cursor-pointer">
