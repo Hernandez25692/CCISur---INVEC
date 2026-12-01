@@ -686,7 +686,7 @@
                             <span class="font-medium text-gray-800">{{ $mobiliario->nombre }}</span>
                         </div>
                         @php
-                            $asigActiva = $mobiliario->asignacionesActivas()->with('empleado')->first();
+                            $asigActiva = $mobiliario->asignacionActivaActual(['empleado']);
                         @endphp
                         @if ($asigActiva)
                             <span class="px-2 py-0.5 rounded-full bg-brand-navy-50 text-brand-navy text-[11px] font-semibold">

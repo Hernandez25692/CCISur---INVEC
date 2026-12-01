@@ -1,5 +1,17 @@
 <x-app-layout>
-    <div class="py-4 space-y-6">
+    @php
+        $conteoFiltrosActivos = 0;
+        if (request()->filled('nombre')) $conteoFiltrosActivos++;
+        if (request()->filled('tipo')) $conteoFiltrosActivos++;
+        if (request()->filled('marca')) $conteoFiltrosActivos++;
+        if (request()->filled('ubicacion')) $conteoFiltrosActivos++;
+        if (request()->filled('estado')) $conteoFiltrosActivos++;
+        if (request()->filled('disponibilidad')) $conteoFiltrosActivos++;
+        if (request()->boolean('incluir_bajas')) $conteoFiltrosActivos++;
+        $hayFiltrosForm = $conteoFiltrosActivos > 0;
+    @endphp
+
+    <div class="py-4 space-y-6" x-data="{ mostrarFiltros: @js((bool) $hayFiltrosForm) }">
         <!-- Encabezado -->
         <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
             <div>
@@ -7,6 +19,19 @@
                 <p class="mt-1 text-sm text-gray-500">Gestión y control de equipos tecnológicos e informáticos institucionales</p>
             </div>
             <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 sm:gap-2.5 shrink-0 pb-1 xl:pb-0">
+                <!-- Botón Toggle Filtros -->
+                <button type="button" @click="mostrarFiltros = !mostrarFiltros"
+                    class="inline-flex items-center justify-center gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-lg border border-gray-300 bg-white text-gray-700 text-xs sm:text-sm font-semibold shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-gold transition cursor-pointer whitespace-nowrap shrink-0">
+                    <i class="fas fa-filter text-brand-gold"></i>
+                    <span>Filtros</span>
+                    @if ($conteoFiltrosActivos > 0)
+                        <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-brand-navy text-white font-bold leading-none">
+                            {{ $conteoFiltrosActivos }}
+                        </span>
+                    @endif
+                    <i class="fas fa-chevron-down text-[10px] text-gray-400 transition-transform duration-200" :class="mostrarFiltros ? 'rotate-180' : ''"></i>
+                </button>
+
                 <button type="button"
                     onclick="const f = document.getElementById('filtroDispositivosForm'); if (f) { const oldAction = f.action; f.action = '{{ route('dispositivos.exportar') }}'; f.submit(); f.action = oldAction; } else { window.location.href = '{{ route('dispositivos.exportar', request()->query()) }}'; }"
                     class="inline-flex items-center justify-center gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-lg bg-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 transition cursor-pointer whitespace-nowrap shrink-0"
@@ -45,26 +70,35 @@
             </div>
         </div>
 
-        <!-- Filtros de búsqueda (colapsables en móvil, visibles siempre desde sm+) -->
-        <div x-data="{ mostrarFiltros: @js((bool) ($hayFiltrosFormulario ?? false)) }"
+        <!-- Filtros de búsqueda (colapsables) -->
+        <div x-show="mostrarFiltros" x-cloak
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 -translate-y-2"
+            x-transition:enter-end="opacity-100 translate-y-0"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100 translate-y-0"
+            x-transition:leave-end="opacity-0 -translate-y-2"
             class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-            <button type="button" @click="mostrarFiltros = !mostrarFiltros"
-                :aria-expanded="mostrarFiltros.toString()"
-                class="sm:hidden w-full flex items-center justify-between px-4 py-3 text-sm font-semibold text-brand-navy bg-gray-50/70 hover:bg-gray-100/70 transition">
-                <span class="inline-flex items-center gap-2">
-                    <i class="fas fa-sliders-h text-brand-gold text-xs" aria-hidden="true"></i>
-                    Filtros de búsqueda
-                    @if ($hayFiltrosFormulario ?? false)
-                        <span class="px-2 py-0.5 text-[11px] rounded-full bg-brand-gold text-brand-navy font-bold">Activos</span>
+
+            <div class="px-4 sm:px-5 pt-4 pb-2.5 flex items-center justify-between border-b border-gray-100">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-brand-navy uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fas fa-filter text-brand-gold"></i> Filtros de Búsqueda
+                    </span>
+                    @if ($conteoFiltrosActivos > 0)
+                        <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                            {{ $conteoFiltrosActivos }} {{ $conteoFiltrosActivos === 1 ? 'activo' : 'activos' }}
+                        </span>
                     @endif
-                </span>
-                <i class="fas fa-chevron-down text-xs text-gray-500 transition-transform duration-200"
-                    :class="{ 'rotate-180': mostrarFiltros }" aria-hidden="true"></i>
-            </button>
+                </div>
+                <button type="button" @click="mostrarFiltros = false"
+                    class="text-gray-400 hover:text-gray-600 text-xs flex items-center gap-1 transition cursor-pointer">
+                    <i class="fas fa-times"></i> Ocultar
+                </button>
+            </div>
 
             <form id="filtroDispositivosForm" method="GET" action="{{ route('dispositivos.index') }}"
-                :class="{ 'block': mostrarFiltros, 'hidden': !mostrarFiltros }"
-                class="{{ ($hayFiltrosFormulario ?? false) ? 'block' : 'hidden' }} sm:block p-5">
+                class="p-4 sm:p-5">
                 @if (request()->boolean('en_taller') && ! request()->filled('estado'))
                     <input type="hidden" name="en_taller" value="1">
                 @endif
@@ -247,7 +281,7 @@
                             </span>
                         @endif
                     </div>
-                    @if ($hayFiltrosFormulario ?? false)
+                    @if (($hayFiltrosFormulario ?? false) || ($conteoFiltrosActivos > 0))
                         <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-brand-gold-50 text-brand-navy font-medium">
                             <i class="fas fa-filter text-[10px]" aria-hidden="true"></i>
                             Filtros aplicados

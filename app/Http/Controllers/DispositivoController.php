@@ -26,8 +26,8 @@ class DispositivoController extends Controller
     {
         $incluirBajas = $request->boolean('incluir_bajas');
         $query = $incluirBajas
-            ? Dispositivo::withTrashed()->withCount(['asignacionesActivas', 'asignaciones'])
-            : Dispositivo::query()->withCount(['asignacionesActivas', 'asignaciones']);
+            ? Dispositivo::withTrashed()->withCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles'])
+            : Dispositivo::query()->withCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles']);
 
         if ($request->filled('nombre')) {
             $termino = addcslashes(trim((string) $request->input('nombre')), '%_\\');
@@ -219,7 +219,7 @@ class DispositivoController extends Controller
     {
         Gate::authorize('admin');
 
-        $dispositivo->loadCount('asignacionesActivas');
+        $dispositivo->loadCount(['asignacionesActivas', 'asignacionDetallesActivos']);
         $marcas = Dispositivo::marcasDisponibles();
         $marcasPorTipo = Dispositivo::MARCAS_POR_TIPO;
 
@@ -333,7 +333,7 @@ class DispositivoController extends Controller
             $cambiosDetectados = HistorialCambioHardware::detectarCambios($specsAnteriores ?? [], $nuevasSpecs ?? []);
 
             if (! empty($cambiosDetectados)) {
-                $asignacionActiva = $dispositivoBloqueado->asignacionesActivas()->with('empleado')->first();
+                $asignacionActiva = $dispositivoBloqueado->asignacionActivaActual(['empleado']);
 
                 HistorialCambioHardware::create([
                     'dispositivo_id' => $dispositivoBloqueado->id,
@@ -398,7 +398,7 @@ class DispositivoController extends Controller
                 return redirect()->route('dispositivos.index')->with('error', 'El dispositivo ya no existe.');
             }
 
-            $dispositivoActualizado->loadCount(['asignacionesActivas']);
+            $dispositivoActualizado->loadCount(['asignacionesActivas', 'asignacionDetallesActivos']);
 
             if ($dispositivoActualizado->mantenimientoActivo()->exists()) {
                 return redirect()
@@ -426,7 +426,7 @@ class DispositivoController extends Controller
     // Listar dispositivos dados de baja
     public function bajas(Request $request): View
     {
-        $query = Dispositivo::onlyTrashed()->with(['dadoDeBajaPor'])->withCount(['asignacionesActivas', 'asignaciones']);
+        $query = Dispositivo::onlyTrashed()->with(['dadoDeBajaPor'])->withCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles']);
 
         if ($request->filled('nombre')) {
             $termino = addcslashes(trim((string) $request->input('nombre')), '%_\\');
@@ -529,12 +529,32 @@ class DispositivoController extends Controller
     public function historial(Request $request, Dispositivo $dispositivo): View
     {
         $dispositivo->load(['dadoDeBajaPor', 'reactivadoPor']);
-        $dispositivo->loadCount(['asignacionesActivas', 'asignaciones']);
+        $dispositivo->loadCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles']);
 
-        $totalAsignaciones = (int) $dispositivo->asignaciones_count;
-        $totalDevueltos = max(0, $totalAsignaciones - (int) $dispositivo->asignaciones_activas_count);
+        $query = \App\Models\Asignacion::query()
+            ->where(function (Builder $q) use ($dispositivo): void {
+                $q->where(function (Builder $u) use ($dispositivo): void {
+                    $u->where('tipo', \App\Models\Asignacion::TIPO_DISPOSITIVO)
+                        ->where('id_referencia', $dispositivo->id);
+                })->orWhereHas('detalles', function (Builder $det) use ($dispositivo): void {
+                    $det->where('tipo', \App\Models\Asignacion::TIPO_DISPOSITIVO)
+                        ->where('dispositivo_id', $dispositivo->id);
+                });
+            })
+            ->with(['empleado', 'devolucion', 'devoluciones.detalles', 'detalles']);
 
-        $query = $dispositivo->asignaciones()->with(['empleado', 'devolucion']);
+        $totalAsignaciones = (clone $query)->count();
+        $totalActivas = (clone $query)->where(function (Builder $q) use ($dispositivo): void {
+            $q->where(function (Builder $u): void {
+                $u->where('tipo', '!=', \App\Models\Asignacion::TIPO_MULTIPLE)
+                    ->whereDoesntHave('devolucion');
+            })->orWhereHas('detalles', function (Builder $det) use ($dispositivo): void {
+                $det->where('tipo', \App\Models\Asignacion::TIPO_DISPOSITIVO)
+                    ->where('dispositivo_id', $dispositivo->id)
+                    ->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+            });
+        })->count();
+        $totalDevueltos = max(0, $totalAsignaciones - $totalActivas);
 
         if ($request->filled('buscar')) {
             $termino = addcslashes(trim((string) $request->input('buscar')), '%_\\');
@@ -576,10 +596,22 @@ class DispositivoController extends Controller
         $totalMantenimientos = $mantenimientos->count();
         $mantenimientoActivo = $mantenimientos->firstWhere('estado', MantenimientoDispositivo::ESTADO_EN_PROCESO);
 
+        // Numerar secuencialmente por equipo tanto las correcciones como los cambios de hardware
+        $correccionesAsc = $cambiosHardware->filter->esCorreccion()->sortBy('id')->values();
+        foreach ($correccionesAsc as $index => $c) {
+            $c->numero_secuencial = $index + 1;
+        }
+
+        $hardwareAsc = $cambiosHardware->filter->esCambioHardware()->sortBy('id')->values();
+        foreach ($hardwareAsc as $index => $c) {
+            $c->numero_secuencial = $index + 1;
+        }
+
+        $totalCorrecciones = $correccionesAsc->count();
+        $totalCambiosHardwarePiezas = $hardwareAsc->count();
+
         // Construir bitácora técnica unificada
         $eventosTecnicos = collect();
-        $totalCorrecciones = 0;
-        $totalCambiosHardwarePiezas = 0;
 
         foreach ($mantenimientos as $mant) {
             $eventosTecnicos->push((object) [
@@ -590,15 +622,8 @@ class DispositivoController extends Controller
         }
 
         foreach ($cambiosHardware as $cambio) {
-            $esCorreccion = str_contains(strtolower($cambio->motivo ?? ''), 'corrección') || str_contains(strtolower($cambio->motivo ?? ''), 'error');
-            if ($esCorreccion) {
-                $totalCorrecciones++;
-            } else {
-                $totalCambiosHardwarePiezas++;
-            }
-
             $eventosTecnicos->push((object) [
-                'tipo' => $esCorreccion ? 'correccion' : 'hardware',
+                'tipo' => $cambio->esCorreccion() ? 'correccion' : 'hardware',
                 'fecha' => $cambio->created_at,
                 'item' => $cambio,
             ]);
@@ -690,7 +715,20 @@ class DispositivoController extends Controller
      */
     public function constanciaCambioHardwarePdf(HistorialCambioHardware $cambio)
     {
+        if ($cambio->esCorreccion()) {
+            return redirect()->back()
+                ->with('warning', 'Las correcciones ortográficas o de captura no generan constancia de cambio de hardware. La constancia PDF aplica exclusivamente para sustituciones y mejoras físicas realizadas en taller.');
+        }
+
         $cambio->load(['dispositivo', 'user', 'empleado', 'revertidoPor']);
+
+        $numeroSecuencial = HistorialCambioHardware::where('dispositivo_id', $cambio->dispositivo_id)
+            ->where('id', '<=', $cambio->id)
+            ->get()
+            ->filter->esCambioHardware()
+            ->count();
+
+        $cambio->numero_secuencial = max(1, $numeroSecuencial);
 
         $pdf = Pdf::loadView('dispositivos.constancia_hardware_pdf', compact('cambio'))
             ->setPaper('letter', 'portrait');

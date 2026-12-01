@@ -75,6 +75,35 @@ class HistorialCambioHardware extends Model
     }
 
     /**
+     * Determina si el evento corresponde a una corrección tipográfica o de captura
+     * realizada desde la edición general de la ficha, en lugar de un reemplazo físico en taller.
+     */
+    public function esCorreccion(): bool
+    {
+        $motivo = mb_strtolower($this->motivo ?? '');
+
+        // Si proviene de una intervención o reemplazo técnico en taller, es un cambio físico legítimo
+        if (str_starts_with($motivo, 'reemplazo por mantenimiento') || str_contains($motivo, 'mantenimiento técnico')) {
+            return false;
+        }
+
+        return str_starts_with($motivo, 'corrección de captura')
+            || str_starts_with($motivo, 'correccion de captura')
+            || str_contains($motivo, 'error al ingresar datos')
+            || str_contains($motivo, 'corrección tipográfica')
+            || str_contains($motivo, 'correccion tipografica')
+            || (str_contains($motivo, 'captura') && ! str_contains($motivo, 'mantenimiento'));
+    }
+
+    /**
+     * Determina si el evento corresponde a un cambio físico real de piezas o hardware en taller.
+     */
+    public function esCambioHardware(): bool
+    {
+        return ! $this->esCorreccion();
+    }
+
+    /**
      * Compara dos arreglos de especificaciones y genera el listado estructurado de cambios.
      */
     public static function detectarCambios(?array $antes, ?array $despues): array

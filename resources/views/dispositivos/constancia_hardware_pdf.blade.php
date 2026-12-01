@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Constancia de Modificación de Hardware #{{ $cambio->id }} - CCISUR</title>
+    <title>Constancia de Modificación de Hardware #{{ $cambio->numero_secuencial ?? $cambio->id }} - CCISUR</title>
     @php
         $headerPath = public_path('Logo/membrete_header.jpg');
         $headerBase64 = file_exists($headerPath) ? 'data:image/jpeg;base64,' . base64_encode(file_get_contents($headerPath)) : null;
@@ -204,10 +204,10 @@
 
     <div class="doc-header">
         <div class="doc-title">Cámara de Comercio e Industrias del Sur</div>
-        <div class="doc-subtitle">Constancia de Modificación Técnica de Hardware</div>
+        <div class="doc-subtitle">Constancia de Modificación Técnica de Hardware #{{ $cambio->numero_secuencial ?? $cambio->id }}</div>
         <table class="doc-meta">
             <tr>
-                <td style="width: 35%;"><strong>Folio:</strong> CONST-HW-{{ str_pad($cambio->id, 5, '0', STR_PAD_LEFT) }}</td>
+                <td style="width: 35%;"><strong>Folio:</strong> CONST-HW-{{ $disp->etiqueta ?? 'DIS' }}-#{{ $cambio->numero_secuencial ?? $cambio->id }}</td>
                 <td style="width: 35%; text-align: center;"><strong>Fecha del Registro:</strong> {{ $cambio->created_at->format('d/m/Y h:i A') }}</td>
                 <td style="width: 30%; text-align: right;"><strong>Usuario:</strong> {{ $cambio->user->name ?? 'Sistema' }}</td>
             </tr>

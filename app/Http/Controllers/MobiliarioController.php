@@ -23,8 +23,8 @@ class MobiliarioController extends Controller
     {
         $incluirBajas = $request->boolean('incluir_bajas');
         $query = $incluirBajas
-            ? Mobiliario::withTrashed()->withCount(['asignacionesActivas', 'asignaciones'])
-            : Mobiliario::query()->withCount(['asignacionesActivas', 'asignaciones']);
+            ? Mobiliario::withTrashed()->withCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles'])
+            : Mobiliario::query()->withCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles']);
 
         if ($request->filled('nombre')) {
             $termino = addcslashes(trim((string) $request->input('nombre')), '%_\\');
@@ -171,7 +171,7 @@ class MobiliarioController extends Controller
     {
         Gate::authorize('admin');
 
-        $mobiliario->loadCount('asignacionesActivas');
+        $mobiliario->loadCount(['asignacionesActivas', 'asignacionDetallesActivos']);
         $tipos = Mobiliario::tiposDisponibles();
 
         return view('mobiliario.edit', compact('mobiliario', 'tipos'));
@@ -299,7 +299,7 @@ class MobiliarioController extends Controller
                 return redirect()->route('mobiliario.index')->with('error', 'El mobiliario ya no existe.');
             }
 
-            $mobiliarioActualizado->loadCount(['asignacionesActivas']);
+            $mobiliarioActualizado->loadCount(['asignacionesActivas', 'asignacionDetallesActivos']);
 
             if ($mobiliarioActualizado->mantenimientoActivo()->exists()) {
                 return redirect()
@@ -327,7 +327,7 @@ class MobiliarioController extends Controller
     // Listar mobiliario dado de baja
     public function bajas(Request $request): View
     {
-        $query = Mobiliario::onlyTrashed()->with(['dadoDeBajaPor'])->withCount(['asignacionesActivas', 'asignaciones']);
+        $query = Mobiliario::onlyTrashed()->with(['dadoDeBajaPor'])->withCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles']);
 
         if ($request->filled('nombre')) {
             $termino = addcslashes(trim((string) $request->input('nombre')), '%_\\');
@@ -421,12 +421,32 @@ class MobiliarioController extends Controller
     public function historial(Request $request, Mobiliario $mobiliario): View
     {
         $mobiliario->load(['dadoDeBajaPor', 'reactivadoPor']);
-        $mobiliario->loadCount(['asignacionesActivas', 'asignaciones']);
+        $mobiliario->loadCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles']);
 
-        $totalAsignaciones = (int) $mobiliario->asignaciones_count;
-        $totalDevueltos = max(0, $totalAsignaciones - (int) $mobiliario->asignaciones_activas_count);
+        $query = \App\Models\Asignacion::query()
+            ->where(function (Builder $q) use ($mobiliario): void {
+                $q->where(function (Builder $u) use ($mobiliario): void {
+                    $u->where('tipo', \App\Models\Asignacion::TIPO_MOBILIARIO)
+                        ->where('id_referencia', $mobiliario->id);
+                })->orWhereHas('detalles', function (Builder $det) use ($mobiliario): void {
+                    $det->where('tipo', \App\Models\Asignacion::TIPO_MOBILIARIO)
+                        ->where('mobiliario_id', $mobiliario->id);
+                });
+            })
+            ->with(['empleado', 'devolucion', 'devoluciones.detalles', 'detalles']);
 
-        $query = $mobiliario->asignaciones()->with(['empleado', 'devolucion']);
+        $totalAsignaciones = (clone $query)->count();
+        $totalActivas = (clone $query)->where(function (Builder $q) use ($mobiliario): void {
+            $q->where(function (Builder $u): void {
+                $u->where('tipo', '!=', \App\Models\Asignacion::TIPO_MULTIPLE)
+                    ->whereDoesntHave('devolucion');
+            })->orWhereHas('detalles', function (Builder $det) use ($mobiliario): void {
+                $det->where('tipo', \App\Models\Asignacion::TIPO_MOBILIARIO)
+                    ->where('mobiliario_id', $mobiliario->id)
+                    ->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+            });
+        })->count();
+        $totalDevueltos = max(0, $totalAsignaciones - $totalActivas);
 
         if ($request->filled('buscar')) {
             $termino = addcslashes(trim((string) $request->input('buscar')), '%_\\');

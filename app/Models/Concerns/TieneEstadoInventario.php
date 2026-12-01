@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Models\Asignacion;
+use App\Models\AsignacionDetalle;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -110,6 +111,40 @@ trait TieneEstadoInventario
         return $this->asignaciones()->whereDoesntHave('devolucion');
     }
 
+    public function asignacionDetalles(): HasMany
+    {
+        $foreignKey = static::TIPO_ASIGNACION === Asignacion::TIPO_MOBILIARIO ? 'mobiliario_id' : 'dispositivo_id';
+
+        return $this->hasMany(AsignacionDetalle::class, $foreignKey)
+            ->where('tipo', static::TIPO_ASIGNACION);
+    }
+
+    public function asignacionDetallesActivos(): HasMany
+    {
+        return $this->asignacionDetalles()
+            ->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA)
+            ->whereHas('asignacion', fn (Builder $q) => $q->whereNull('deleted_at'));
+    }
+
+    public function asignacionActivaActual(array $with = []): ?Asignacion
+    {
+        $directa = $this->asignacionesActivas()
+            ->when(! empty($with), fn (Builder $q) => $q->with($with))
+            ->latest('id')
+            ->first();
+
+        if ($directa) {
+            return $directa;
+        }
+
+        $detalle = $this->asignacionDetallesActivos()
+            ->with(! empty($with) ? ['asignacion' => fn ($q) => $q->with($with)] : ['asignacion'])
+            ->latest('id')
+            ->first();
+
+        return $detalle?->asignacion;
+    }
+
     public function dadoDeBajaPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'baja_por_user_id');
@@ -122,20 +157,46 @@ trait TieneEstadoInventario
 
     public function estaAsignado(): bool
     {
-        if (array_key_exists('asignaciones_activas_count', $this->attributes)) {
-            return (int) $this->attributes['asignaciones_activas_count'] > 0;
+        $tieneDirecta = array_key_exists('asignaciones_activas_count', $this->attributes)
+            ? (int) $this->attributes['asignaciones_activas_count'] > 0
+            : $this->asignacionesActivas()->exists();
+
+        if ($tieneDirecta) {
+            return true;
         }
 
-        return $this->asignacionesActivas()->exists();
+        if (array_key_exists('asignacion_detalles_activos_count', $this->attributes)) {
+            return (int) $this->attributes['asignacion_detalles_activos_count'] > 0;
+        }
+
+        if (! $this->exists) {
+            return false;
+        }
+
+        return $this->asignacionDetallesActivos()->exists();
     }
 
     public function tieneHistorialAsignaciones(): bool
     {
-        if (array_key_exists('asignaciones_count', $this->attributes)) {
-            return (int) $this->attributes['asignaciones_count'] > 0;
+        $tieneDirecta = array_key_exists('asignaciones_count', $this->attributes)
+            ? (int) $this->attributes['asignaciones_count'] > 0
+            : $this->asignaciones()->exists();
+
+        if ($tieneDirecta) {
+            return true;
         }
 
-        return $this->asignaciones()->exists();
+        if (array_key_exists('asignacion_detalles_count', $this->attributes)) {
+            return (int) $this->attributes['asignacion_detalles_count'] > 0;
+        }
+
+        if (! $this->exists) {
+            return false;
+        }
+
+        return $this->asignacionDetalles()
+            ->whereHas('asignacion')
+            ->exists();
     }
 
     public function esEstadoDescartable(): bool
@@ -256,7 +317,8 @@ trait TieneEstadoInventario
     {
         return $query->where(function (Builder $q): void {
             $q->where('disponibilidad', self::DISPONIBILIDAD_ASIGNADO)
-                ->orWhereHas('asignacionesActivas');
+                ->orWhereHas('asignacionesActivas')
+                ->orWhereHas('asignacionDetallesActivos');
         });
     }
 
@@ -264,13 +326,15 @@ trait TieneEstadoInventario
     {
         return $query->asignables()
             ->where('disponibilidad', '!=', self::DISPONIBILIDAD_ASIGNADO)
-            ->whereDoesntHave('asignacionesActivas');
+            ->whereDoesntHave('asignacionesActivas')
+            ->whereDoesntHave('asignacionDetallesActivos');
     }
 
     public function scopeNoAsignables(Builder $query): Builder
     {
         return $query->where('disponibilidad', '!=', self::DISPONIBILIDAD_ASIGNADO)
             ->whereDoesntHave('asignacionesActivas')
+            ->whereDoesntHave('asignacionDetallesActivos')
             ->where(function (Builder $q): void {
                 $q->whereIn('estado', self::ESTADOS_NO_ASIGNABLES);
             });

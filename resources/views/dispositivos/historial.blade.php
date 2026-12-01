@@ -863,8 +863,9 @@
                                 <!-- Cabecera del Cambio de Hardware / Corrección -->
                                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-gray-100">
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <span class="px-2.5 py-0.5 rounded-md font-mono text-xs font-bold {{ $esCorreccion ? 'bg-blue-50 text-blue-900 border border-blue-200' : 'bg-purple-50 text-purple-900 border border-purple-200' }}">
-                                            {{ $esCorreccion ? '📝 Corrección' : '⚡ Hardware' }} #HW-{{ str_pad($cambio->id, 5, '0', STR_PAD_LEFT) }}
+                                        <span class="px-2.5 py-0.5 rounded-md font-mono text-xs font-bold {{ $esCorreccion ? 'bg-blue-50 text-blue-900 border border-blue-200' : 'bg-purple-50 text-purple-900 border border-purple-200' }}"
+                                            title="Registro auditoría #{{ $cambio->id }}">
+                                            {{ $esCorreccion ? '📝 Corrección' : '⚡ Cambio de Hardware' }} #{{ $cambio->numero_secuencial ?? $cambio->id }}
                                         </span>
                                         <span class="text-xs text-gray-500 font-medium">
                                             <i class="far fa-calendar-alt text-brand-gold-600 mr-1" aria-hidden="true"></i>
@@ -884,12 +885,14 @@
                                             </span>
                                         @endif
 
-                                        <a href="{{ route('dispositivos.cambios-hardware.pdf', $cambio->id) }}"
-                                            target="_blank" rel="noopener"
-                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-navy-50 text-brand-navy hover:bg-brand-navy hover:text-white text-xs font-semibold transition shadow-xs">
-                                            <i class="fas fa-file-pdf text-red-600 text-xs" aria-hidden="true"></i>
-                                            Constancia PDF
-                                        </a>
+                                        @if (! $esCorreccion)
+                                            <a href="{{ route('dispositivos.cambios-hardware.pdf', $cambio->id) }}"
+                                                target="_blank" rel="noopener"
+                                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-navy-50 text-brand-navy hover:bg-brand-navy hover:text-white text-xs font-semibold transition shadow-xs">
+                                                <i class="fas fa-file-pdf text-red-600 text-xs" aria-hidden="true"></i>
+                                                Constancia PDF
+                                            </a>
+                                        @endif
 
                                         @can('admin')
                                             @if (! $cambio->revertido && ! $dispositivo->trashed())
@@ -1019,7 +1022,7 @@
                             <span class="font-medium text-gray-800">{{ $dispositivo->nombre }}</span>
                         </div>
                         @php
-                            $asigActiva = $dispositivo->asignacionesActivas()->with('empleado')->first();
+                            $asigActiva = $dispositivo->asignacionActivaActual(['empleado']);
                         @endphp
                         @if ($asigActiva)
                             <span class="px-2 py-0.5 rounded-full bg-brand-navy-50 text-brand-navy text-[11px] font-semibold">
