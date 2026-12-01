@@ -12,6 +12,7 @@ use App\Http\Controllers\MantenimientoMobiliarioController;
 use App\Http\Controllers\MobiliarioController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VerificacionActaController;
 use App\Models\Dispositivo;
 use App\Models\Empleado;
 use App\Models\Mobiliario;
@@ -27,6 +28,16 @@ Route::get('/', function () {
 Route::get('/bloqueado', function () {
     return view('auth.bloqueado');
 })->name('session.locked');
+
+// Verificación pública de actas mediante código QR (solo lectura, por UUID)
+Route::middleware(['throttle:60,1'])->prefix('verificar')->name('verificar.')->group(function () {
+    Route::get('/asignacion/{uuid}', [VerificacionActaController::class, 'asignacion'])
+        ->whereUuid('uuid')
+        ->name('asignacion');
+    Route::get('/devolucion/{uuid}', [VerificacionActaController::class, 'devolucion'])
+        ->whereUuid('uuid')
+        ->name('devolucion');
+});
 
 // Dashboard (requiere login)
 Route::get('/dashboard', DashboardController::class)->middleware(['auth'])->name('dashboard');

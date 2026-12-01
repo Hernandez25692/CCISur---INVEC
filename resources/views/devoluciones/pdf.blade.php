@@ -207,6 +207,60 @@
             margin: 1px 0 0 0;
             text-transform: uppercase;
         }
+
+        /* Paginación limpia para actas extensas */
+        .item-table thead {
+            display: table-header-group;
+        }
+
+        .item-table tr {
+            page-break-inside: avoid;
+        }
+
+        .keep-together {
+            page-break-inside: avoid;
+        }
+
+        /* Bloque compacto de QR en el encabezado */
+        .header-layout {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .header-layout td {
+            vertical-align: middle;
+            padding: 0;
+        }
+
+        .qr-cell {
+            width: 80px;
+            text-align: center;
+            padding-left: 8px !important;
+        }
+
+        .qr-box {
+            display: inline-block;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 3px;
+            background: #ffffff;
+        }
+
+        .qr-box img {
+            display: block;
+            width: 58px;
+            height: 58px;
+            margin: 0 auto;
+        }
+
+        .qr-caption {
+            font-size: 6.5px;
+            color: #475569;
+            margin-top: 2px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            line-height: 1.1;
+        }
     </style>
 </head>
 <body>
@@ -224,20 +278,34 @@
     </div>
 
     <div class="doc-header">
-        <h1 class="doc-title">Acta Formal de Devolución y Recepción de Bienes</h1>
-        <h2 class="doc-subtitle">Cámara de Comercio e Industrias del Sur (CCISUR)</h2>
-        <table class="doc-meta">
+        <table class="header-layout">
             <tr>
-                <td style="text-align: left;">
-                    <strong>Correlativo:</strong> 
-                    <span class="code-badge">{{ $correlativo }}</span>
-                </td>
                 <td style="text-align: center;">
-                    <strong>Sede:</strong> {{ $item->ubicacion ?? $asignacion->empleado->ubicacion ?? 'Choluteca' }}
+                    <h1 class="doc-title">Acta Formal de Devolución y Recepción de Bienes</h1>
+                    <h2 class="doc-subtitle">Cámara de Comercio e Industrias del Sur (CCISUR)</h2>
+                    <table class="doc-meta">
+                        <tr>
+                            <td style="text-align: left;">
+                                <strong>Correlativo:</strong>
+                                <span class="code-badge">{{ $correlativo }}</span>
+                            </td>
+                            <td style="text-align: center;">
+                                <strong>Sede:</strong> {{ $item->ubicacion ?? $asignacion->empleado->ubicacion ?? 'Choluteca' }}
+                            </td>
+                            <td style="text-align: right;">
+                                <strong>Fecha:</strong> {{ $devolucion->fecha_devolucion ? $devolucion->fecha_devolucion->format('d/m/Y') : date('d/m/Y') }}
+                            </td>
+                        </tr>
+                    </table>
                 </td>
-                <td style="text-align: right;">
-                    <strong>Fecha:</strong> {{ $devolucion->fecha_devolucion ? $devolucion->fecha_devolucion->format('d/m/Y') : date('d/m/Y') }}
-                </td>
+                @if (! empty($qrDataUri))
+                    <td class="qr-cell">
+                        <div class="qr-box">
+                            <img src="{{ $qrDataUri }}" alt="QR de Verificación">
+                            <div class="qr-caption">Verificar acta</div>
+                        </div>
+                    </td>
+                @endif
             </tr>
         </table>
     </div>
@@ -394,42 +462,7 @@
         </tr>
         @endif
     </table>
-
-    @if ((($asignacion->cambiosHardwareVigentes && $asignacion->cambiosHardwareVigentes->isNotEmpty()) || $mantenimientosCustodia->isNotEmpty()))
-    <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-left: 3px solid #af9731; border-radius: 3px; padding: 4px 7px; margin-top: -3px; margin-bottom: 6px; font-size: 8px; line-height: 1.3;">
-        <strong style="color: #0f172a; text-transform: uppercase;">Nota de Trazabilidad Técnica (Intervenciones en Custodia):</strong>
-        <span style="color: #475569;">Durante el período en poder del custodio se realizaron y autorizaron las siguientes intervenciones:</span>
-        <ul style="margin: 2px 0 0 0; padding-left: 13px; color: #334155;">
-            @foreach ($asignacion->cambiosHardwareVigentes ?? [] as $cambio)
-                <li>
-                    <strong>Folio #HW-{{ str_pad($cambio->id, 5, '0', STR_PAD_LEFT) }}</strong> ({{ $cambio->created_at->format('d/m/Y') }}):
-                    @php
-                        $cambiosStr = collect($cambio->cambios ?? [])
-                            ->map(fn($c) => ($c['etiqueta'] ?? $c['campo']) . ': ' . ($c['antes'] ?? 'N/A') . ' → ' . ($c['despues'] ?? 'N/A'))
-                            ->implode(' · ');
-                    @endphp
-                    {{ $cambiosStr }}
-                    @if ($cambio->motivo)
-                        <em>(Motivo: {{ $cambio->motivo }})</em>
-                    @endif
-                </li>
-            @endforeach
-            @foreach ($mantenimientosCustodia as $mCustodia)
-                <li>
-                    <strong>Mantenimiento #{{ $mCustodia->numero_secuencial }}</strong> ({{ $mCustodia->fecha_inicio?->format('d/m/Y') }})@if ($mCustodia->estado === 'cancelado') <em style="color: #64748b;">[Cancelado]</em>@endif:
-                    Tipo: {{ $mCustodia->tipo }} · Falla: {{ $mCustodia->motivo_falla }}
-                    @if ($mCustodia->solucion_aplicada)
-                        · Solución: <em>{{ $mCustodia->solucion_aplicada }}</em>
-                    @endif
-                    @if ($mCustodia->taller_proveedor)
-                        · Taller: {{ $mCustodia->taller_proveedor }}
-                    @endif
-                </li>
-            @endforeach
-        </ul>
-    </div>
-    @endif
-    @elseif ($asignacion->tipo === 'mobiliario' && $item)
+    @elseif ($devolucion->detalles->count() <= 1 && $asignacion->tipo === 'mobiliario' && $item)
     <table class="info-table" style="margin-top: -5px;">
         <tr>
             <th style="width: 16%;">Material:</th>
@@ -440,6 +473,25 @@
             <td style="width: 18%;">{{ $item->ubicacion ?? 'Bodega Central' }}</td>
         </tr>
     </table>
+    @endif
+
+    @if (! empty($resumenTecnico))
+    <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-left: 3px solid #af9731; border-radius: 3px; padding: 5px 8px; margin-top: 2px; margin-bottom: 6px; font-size: 8px; line-height: 1.35; page-break-inside: avoid;">
+        <strong style="color: #0f172a; text-transform: uppercase;">Resumen de Trazabilidad Técnica en Custodia:</strong>
+        <ul style="margin: 2px 0 0 0; padding-left: 13px; color: #334155;">
+            @foreach ($resumenTecnico as $rt)
+                <li>
+                    <strong>[{{ $rt['etiqueta'] }}]</strong> {{ $rt['nombre'] }}:
+                    @if ($rt['mantenimientos_resumen'])
+                        {{ $rt['mantenimientos_resumen'] }}.
+                    @endif
+                    @if (! empty($rt['cambios_hardware']))
+                        <strong>Cambios de hardware:</strong> {{ implode(' · ', $rt['cambios_hardware']) }}.
+                    @endif
+                </li>
+            @endforeach
+        </ul>
+    </div>
     @endif
 
     <!-- 3. Observaciones de Recepción -->
@@ -461,37 +513,39 @@
         </tr>
     </table>
 
-    <!-- 4. Constancia y Finiquito -->
-    <div class="clause-box">
-        <strong>Constancia de Recepción y Finiquito:</strong>
-        Por medio de la presente se hace constar que el custodio ha entregado formalmente a la Cámara de Comercio e Industrias del Sur (CCISUR) el bien institucional antes detallado, quedando plenamente liberado de la custodia material y responsabilidad directa sobre el mismo a partir de la fecha suscrita en este documento.
-    </div>
+    <!-- 4. Constancia, Finiquito y Firmas -->
+    <div class="keep-together">
+        <div class="clause-box">
+            <strong>Constancia de Recepción y Finiquito:</strong>
+            Por medio de la presente se hace constar que el custodio ha entregado formalmente a la Cámara de Comercio e Industrias del Sur (CCISUR) el bien institucional antes detallado, quedando plenamente liberado de la custodia material y responsabilidad directa sobre el mismo a partir de la fecha suscrita en este documento.
+        </div>
 
-    <!-- Firmas -->
-    <table class="signatures-table">
-        <tr>
-            <td>
-                <div style="height: 55px;"></div>
-                <div class="signature-line"></div>
-                <p class="signature-name">{{ $devolucion->recibido_por ?? 'Administración' }}</p>
-                <p class="signature-role">Recibido por / Control de Bienes</p>
-                <p class="signature-role">CCISUR</p>
-            </td>
-            <td>
-                <div style="height: 55px;"></div>
-                <div class="signature-line"></div>
-                @if ($asignacion->es_area_comun)
-                    <p class="signature-name">Responsable de Gerencia / Área</p>
-                    <p class="signature-role">Entrega / {{ $asignacion->area }}</p>
+        <!-- Firmas -->
+        <table class="signatures-table">
+            <tr>
+                <td>
+                    <div style="height: 55px;"></div>
+                    <div class="signature-line"></div>
+                    <p class="signature-name">{{ $devolucion->recibido_por ?? 'Administración' }}</p>
+                    <p class="signature-role">Recibido por / Control de Bienes</p>
                     <p class="signature-role">CCISUR</p>
-                @else
-                    <p class="signature-name">{{ $asignacion->empleado->nombre_completo ?? 'Colaborador' }}</p>
-                    <p class="signature-role">Entregué Conforme / Colaborador</p>
-                    <p class="signature-role">DNI: {{ $asignacion->empleado->identidad_formateada ?? $asignacion->empleado->identidad ?? '----------------' }}</p>
-                @endif
-            </td>
-        </tr>
-    </table>
+                </td>
+                <td>
+                    <div style="height: 55px;"></div>
+                    <div class="signature-line"></div>
+                    @if ($asignacion->es_area_comun)
+                        <p class="signature-name">Responsable de Gerencia / Área</p>
+                        <p class="signature-role">Entrega / {{ $asignacion->area }}</p>
+                        <p class="signature-role">CCISUR</p>
+                    @else
+                        <p class="signature-name">{{ $asignacion->empleado->nombre_completo ?? 'Colaborador' }}</p>
+                        <p class="signature-role">Entregué Conforme / Colaborador</p>
+                        <p class="signature-role">DNI: {{ $asignacion->empleado->identidad_formateada ?? $asignacion->empleado->identidad ?? '----------------' }}</p>
+                    @endif
+                </td>
+            </tr>
+        </table>
+    </div>
 
 </body>
 </html>

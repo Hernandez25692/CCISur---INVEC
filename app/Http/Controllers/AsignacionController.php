@@ -851,7 +851,15 @@ class AsignacionController extends Controller
             $item = $asignacion->detalles->first()->bien;
         }
 
-        $pdf = Pdf::loadView('asignaciones.acta_pdf', compact('asignacion', 'item'));
+        if (empty($asignacion->uuid)) {
+            $asignacion->uuid = \Illuminate\Support\Str::uuid()->toString();
+            $asignacion->save();
+        }
+
+        $qrUrl = route('verificar.asignacion', $asignacion->uuid);
+        $qrDataUri = \App\Support\ActaVerificacionHelper::generarQrDataUri($qrUrl, 76);
+
+        $pdf = Pdf::loadView('asignaciones.acta_pdf', compact('asignacion', 'item', 'qrDataUri'));
 
         return $pdf->stream('Acta_Entrega_'.$asignacion->id.'.pdf');
     }

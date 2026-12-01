@@ -789,7 +789,16 @@ class DevolucionController extends Controller
         [$mantenimientosCustodia, $mantenimientosDevolucion] = $this->obtenerMantenimientosSeparados($asignacion, $item, $devolucion);
         $this->numerarCambiosHardwareCustodia($asignacion);
 
-        $pdf = Pdf::loadView('devoluciones.pdf', compact('devolucion', 'asignacion', 'item', 'correlativo', 'mantenimientosCustodia', 'mantenimientosDevolucion'));
+        if (empty($devolucion->uuid)) {
+            $devolucion->uuid = \Illuminate\Support\Str::uuid()->toString();
+            $devolucion->save();
+        }
+
+        $qrUrl = route('verificar.devolucion', $devolucion->uuid);
+        $qrDataUri = \App\Support\ActaVerificacionHelper::generarQrDataUri($qrUrl, 76);
+        $resumenTecnico = \App\Support\ActaVerificacionHelper::resumirTrazabilidadTecnica($asignacion, $devolucion, $mantenimientosCustodia);
+
+        $pdf = Pdf::loadView('devoluciones.pdf', compact('devolucion', 'asignacion', 'item', 'correlativo', 'mantenimientosCustodia', 'mantenimientosDevolucion', 'qrDataUri', 'resumenTecnico'));
 
         return $pdf->stream("{$correlativo}.pdf");
     }

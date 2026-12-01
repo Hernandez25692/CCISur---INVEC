@@ -213,6 +213,60 @@
             margin: 1px 0 0 0;
             text-transform: uppercase;
         }
+
+        /* Paginación limpia para actas extensas */
+        .item-table thead {
+            display: table-header-group;
+        }
+
+        .item-table tr {
+            page-break-inside: avoid;
+        }
+
+        .keep-together {
+            page-break-inside: avoid;
+        }
+
+        /* Bloque compacto de QR en el encabezado */
+        .header-layout {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .header-layout td {
+            vertical-align: middle;
+            padding: 0;
+        }
+
+        .qr-cell {
+            width: 80px;
+            text-align: center;
+            padding-left: 8px !important;
+        }
+
+        .qr-box {
+            display: inline-block;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 3px;
+            background: #ffffff;
+        }
+
+        .qr-box img {
+            display: block;
+            width: 58px;
+            height: 58px;
+            margin: 0 auto;
+        }
+
+        .qr-caption {
+            font-size: 6.5px;
+            color: #475569;
+            margin-top: 2px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            line-height: 1.1;
+        }
     </style>
 </head>
 <body>
@@ -233,20 +287,34 @@
 
     <!-- Título y Encabezado del Acta -->
     <div class="doc-header">
-        <h1 class="doc-title">Acta de Entrega y Recepción de Bienes</h1>
-        <h2 class="doc-subtitle">Cámara de Comercio e Industrias del Sur (CCISUR)</h2>
-        <table class="doc-meta">
+        <table class="header-layout">
             <tr>
-                <td style="text-align: left;">
-                    <strong>Correlativo:</strong> 
-                    <span class="code-badge">ACT-INV-{{ $asignacion->fecha_entrega ? $asignacion->fecha_entrega->format('Y') : date('Y') }}-{{ str_pad($asignacion->id, 4, '0', STR_PAD_LEFT) }}</span>
-                </td>
                 <td style="text-align: center;">
-                    <strong>Sede:</strong> {{ $asignacion->empleado->ubicacion ?? $item->ubicacion ?? 'Choluteca' }}
+                    <h1 class="doc-title">Acta de Entrega y Recepción de Bienes</h1>
+                    <h2 class="doc-subtitle">Cámara de Comercio e Industrias del Sur (CCISUR)</h2>
+                    <table class="doc-meta">
+                        <tr>
+                            <td style="text-align: left;">
+                                <strong>Correlativo:</strong>
+                                <span class="code-badge">ACT-INV-{{ $asignacion->fecha_entrega ? $asignacion->fecha_entrega->format('Y') : date('Y') }}-{{ str_pad($asignacion->id, 4, '0', STR_PAD_LEFT) }}</span>
+                            </td>
+                            <td style="text-align: center;">
+                                <strong>Sede:</strong> {{ $asignacion->empleado->ubicacion ?? $item->ubicacion ?? 'Choluteca' }}
+                            </td>
+                            <td style="text-align: right;">
+                                <strong>Fecha:</strong> {{ \Carbon\Carbon::parse($asignacion->fecha_entrega)->format('d/m/Y') }}
+                            </td>
+                        </tr>
+                    </table>
                 </td>
-                <td style="text-align: right;">
-                    <strong>Fecha:</strong> {{ \Carbon\Carbon::parse($asignacion->fecha_entrega)->format('d/m/Y') }}
-                </td>
+                @if (! empty($qrDataUri))
+                    <td class="qr-cell">
+                        <div class="qr-box">
+                            <img src="{{ $qrDataUri }}" alt="QR de Verificación">
+                            <div class="qr-caption">Verificar acta</div>
+                        </div>
+                    </td>
+                @endif
             </tr>
         </table>
     </div>
@@ -366,37 +434,39 @@
         </tr>
     </table>
 
-    <!-- Cláusula de Responsabilidad -->
-    <div class="clause-box">
-        <strong>Términos de Responsabilidad y Custodia:</strong>
-        Por medio de la presente, el colaborador abajo firmante certifica haber recibido a su entera satisfacción el bien institucional detallado en este documento. Se compromete a destinarlo exclusivamente al cumplimiento de las funciones encomendadas por la Cámara de Comercio e Industrias del Sur (CCISUR), asumiendo la responsabilidad directa de su cuidado, custodia y buen uso, debiendo reportar inmediatamente cualquier deterioro o extravío. Asimismo, acepta la obligación de restituir el activo al momento de que le sea solicitado o al término de su relación laboral.
-    </div>
+    <!-- Cláusula de Responsabilidad y Firmas -->
+    <div class="keep-together">
+        <div class="clause-box">
+            <strong>Términos de Responsabilidad y Custodia:</strong>
+            Por medio de la presente, el colaborador abajo firmante certifica haber recibido a su entera satisfacción el bien institucional detallado en este documento. Se compromete a destinarlo exclusivamente al cumplimiento de las funciones encomendadas por la Cámara de Comercio e Industrias del Sur (CCISUR), asumiendo la responsabilidad directa de su cuidado, custodia y buen uso, debiendo reportar inmediatamente cualquier deterioro o extravío. Asimismo, acepta la obligación de restituir el activo al momento de que le sea solicitado o al término de su relación laboral.
+        </div>
 
-    <!-- Sección de Firmas Formales -->
-    <table class="signatures-table">
-        <tr>
-            <td>
-                <div style="height: 55px;"></div>
-                <div class="signature-line"></div>
-                <p class="signature-name">{{ $asignacion->entregado_por ?? 'Administración' }}</p>
-                <p class="signature-role">Entregado por / Control de Bienes</p>
-                <p class="signature-role">CCISUR</p>
-            </td>
-            <td>
-                <div style="height: 55px;"></div>
-                <div class="signature-line"></div>
-                @if ($asignacion->es_area_comun)
-                    <p class="signature-name">{{ $asignacion->area }}</p>
-                    <p class="signature-role">Instalado / Destinado en Espacio</p>
-                    <p class="signature-role">Área Común CCISUR</p>
-                @else
-                    <p class="signature-name">{{ $asignacion->empleado->nombre_completo ?? 'Colaborador' }}</p>
-                    <p class="signature-role">Recibí Conforme / Colaborador</p>
-                    <p class="signature-role">Identidad: {{ $asignacion->empleado->identidad_formateada ?? $asignacion->empleado->identidad ?? '----------------' }}</p>
-                @endif
-            </td>
-        </tr>
-    </table>
+        <!-- Sección de Firmas Formales -->
+        <table class="signatures-table">
+            <tr>
+                <td>
+                    <div style="height: 55px;"></div>
+                    <div class="signature-line"></div>
+                    <p class="signature-name">{{ $asignacion->entregado_por ?? 'Administración' }}</p>
+                    <p class="signature-role">Entregado por / Control de Bienes</p>
+                    <p class="signature-role">CCISUR</p>
+                </td>
+                <td>
+                    <div style="height: 55px;"></div>
+                    <div class="signature-line"></div>
+                    @if ($asignacion->es_area_comun)
+                        <p class="signature-name">{{ $asignacion->area }}</p>
+                        <p class="signature-role">Instalado / Destinado en Espacio</p>
+                        <p class="signature-role">Área Común CCISUR</p>
+                    @else
+                        <p class="signature-name">{{ $asignacion->empleado->nombre_completo ?? 'Colaborador' }}</p>
+                        <p class="signature-role">Recibí Conforme / Colaborador</p>
+                        <p class="signature-role">Identidad: {{ $asignacion->empleado->identidad_formateada ?? $asignacion->empleado->identidad ?? '----------------' }}</p>
+                    @endif
+                </td>
+            </tr>
+        </table>
+    </div>
 
 </body>
 </html>
