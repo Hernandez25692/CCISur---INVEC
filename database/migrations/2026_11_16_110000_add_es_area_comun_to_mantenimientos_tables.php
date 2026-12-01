@@ -25,15 +25,25 @@ return new class extends Migration
         });
 
         // Backfill de es_area_comun en mantenimientos a partir de sus asignaciones de área común
-        DB::statement('UPDATE mantenimientos_dispositivos m
-            JOIN asignacions a ON a.id = m.asignacion_id
-            SET m.es_area_comun = 1
-            WHERE a.es_area_comun = 1');
+        if (DB::getDriverName() === 'sqlite') {
+            DB::statement('UPDATE mantenimientos_dispositivos
+                SET es_area_comun = 1
+                WHERE asignacion_id IN (SELECT id FROM asignacions WHERE es_area_comun = 1)');
 
-        DB::statement('UPDATE mantenimientos_mobiliarios m
-            JOIN asignacions a ON a.id = m.asignacion_id
-            SET m.es_area_comun = 1
-            WHERE a.es_area_comun = 1');
+            DB::statement('UPDATE mantenimientos_mobiliarios
+                SET es_area_comun = 1
+                WHERE asignacion_id IN (SELECT id FROM asignacions WHERE es_area_comun = 1)');
+        } else {
+            DB::statement('UPDATE mantenimientos_dispositivos m
+                JOIN asignacions a ON a.id = m.asignacion_id
+                SET m.es_area_comun = 1
+                WHERE a.es_area_comun = 1');
+
+            DB::statement('UPDATE mantenimientos_mobiliarios m
+                JOIN asignacions a ON a.id = m.asignacion_id
+                SET m.es_area_comun = 1
+                WHERE a.es_area_comun = 1');
+        }
 
         // Normalizar cualquier valor residual de 'Usado' que no tenga el nombre completo canónico
         if (Schema::hasTable('devoluciones')) {
