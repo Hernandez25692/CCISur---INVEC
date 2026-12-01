@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asignacion;
+use App\Models\AsignacionDetalle;
 use App\Models\Devolucion;
+use App\Models\DevolucionDetalle;
 use App\Models\MantenimientoMobiliario;
 use App\Models\Mobiliario;
 use Illuminate\Http\RedirectResponse;
@@ -52,7 +54,7 @@ class MantenimientoMobiliarioController extends Controller
                 return redirect()->back()->with('error', 'Este mueble ya tiene un mantenimiento activo en proceso.');
             }
 
-            $asignacionActiva = $mobiliarioBloqueado->asignacionesActivas()->first();
+            $asignacionActiva = $mobiliarioBloqueado->asignacionActivaActual();
             $estadoAnterior = $mobiliarioBloqueado->estado;
             $esAreaComun = (bool) ($asignacionActiva?->es_area_comun ?? $mobiliarioBloqueado->esEquipoAreaComun());
 
@@ -146,10 +148,18 @@ class MantenimientoMobiliarioController extends Controller
                 if ($mantenimientoBloqueado->asignacion_id) {
                     $asignacionActiva = Asignacion::lockForUpdate()->find($mantenimientoBloqueado->asignacion_id);
                 } else {
-                    $asignacionActiva = Asignacion::where('tipo', Asignacion::TIPO_MOBILIARIO)
-                        ->where('id_referencia', $mantenimientoBloqueado->mobiliario_id)
-                        ->whereNull('deleted_at')
-                        ->whereDoesntHave('devolucion')
+                    $asignacionActiva = Asignacion::whereNull('deleted_at')
+                        ->where(function ($q) use ($mantenimientoBloqueado): void {
+                            $q->where(function ($sub) use ($mantenimientoBloqueado): void {
+                                $sub->where('tipo', Asignacion::TIPO_MOBILIARIO)
+                                    ->where('id_referencia', $mantenimientoBloqueado->mobiliario_id)
+                                    ->whereDoesntHave('devolucion');
+                            })->orWhereHas('detalles', function ($det) use ($mantenimientoBloqueado): void {
+                                $det->where('tipo', Asignacion::TIPO_MOBILIARIO)
+                                    ->where('mobiliario_id', $mantenimientoBloqueado->mobiliario_id)
+                                    ->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                            });
+                        })
                         ->lockForUpdate()
                         ->first();
                 }
@@ -178,7 +188,7 @@ class MantenimientoMobiliarioController extends Controller
                     ]);
 
                     // Recalcular disponibilidad según asignaciones realmente activas y preservar Área Común (🔴-2 & 🟡-1)
-                    $tieneCustodiaActiva = $mobiliario->asignacionesActivas()->exists();
+                    $tieneCustodiaActiva = $mobiliario->estaAsignado();
                     $esAreaComun = (bool) ($mantenimientoBloqueado->es_area_comun || ($asignacionActiva?->es_area_comun ?? $mobiliario->esEquipoAreaComun()));
 
                     $mobiliario->estado = $estadoResultante;
@@ -208,7 +218,10 @@ class MantenimientoMobiliarioController extends Controller
                 // Si estaba asignado o tiene devolución previa, sincronizar trazabilidad de devolución (🟡-13)
                 $asignacionADevolver = $asignacionActiva;
                 if ($asignacionADevolver) {
-                    $devolucionExistente = $asignacionADevolver->devolucion()->lockForUpdate()->first();
+                    $devolucionExistente = $mantenimientoBloqueado->devolucion_id
+                        ? Devolucion::lockForUpdate()->find($mantenimientoBloqueado->devolucion_id)
+                        : (! $asignacionADevolver->esMultiple() ? $asignacionADevolver->devolucion()->lockForUpdate()->first() : null);
+
                     if ($devolucionExistente) {
                         $devolucionExistente->update([
                             'estado_devuelto' => 'Dañado / Defectuoso',
@@ -217,6 +230,13 @@ class MantenimientoMobiliarioController extends Controller
                                 950
                             ),
                         ]);
+                        $devolucionExistente->detalles()
+                            ->where('tipo', Asignacion::TIPO_MOBILIARIO)
+                            ->where('mobiliario_id', $mobiliario->id)
+                            ->update([
+                                'estado_devuelto' => 'Dañado / Defectuoso',
+                                'destino' => DevolucionDetalle::DESTINO_BAJA,
+                            ]);
                         if (! $mantenimientoBloqueado->devolucion_id) {
                             $mantenimientoBloqueado->update(['devolucion_id' => $devolucionExistente->id]);
                         }
@@ -229,6 +249,30 @@ class MantenimientoMobiliarioController extends Controller
                             'recibido_por' => Auth::user()->name ?? 'Administración',
                             'observaciones' => \Illuminate\Support\Str::limit("Devuelto por daño irreparable en taller de mobiliario: {$diagnostico}", 950),
                         ]);
+
+                        if ($asignacionADevolver->esMultiple()) {
+                            $detalleAsig = $asignacionADevolver->detalles()
+                                ->where('tipo', Asignacion::TIPO_MOBILIARIO)
+                                ->where('mobiliario_id', $mobiliario->id)
+                                ->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA)
+                                ->lockForUpdate()
+                                ->first();
+
+                            if ($detalleAsig) {
+                                $detalleAsig->update(['estado_custodia' => AsignacionDetalle::CUSTODIA_DEVUELTO]);
+                            }
+
+                            DevolucionDetalle::create([
+                                'devolucion_id' => $devolucion->id,
+                                'asignacion_detalle_id' => $detalleAsig?->id,
+                                'tipo' => Asignacion::TIPO_MOBILIARIO,
+                                'mobiliario_id' => $mobiliario->id,
+                                'estado_anterior' => $mantenimientoBloqueado->estado_fisico_anterior ?? $mobiliario->estado,
+                                'estado_devuelto' => 'Dañado / Defectuoso',
+                                'destino' => DevolucionDetalle::DESTINO_BAJA,
+                                'observaciones' => \Illuminate\Support\Str::limit("Daño irreparable en taller: {$diagnostico}", 480),
+                            ]);
+                        }
 
                         $mantenimientoBloqueado->update(['devolucion_id' => $devolucion->id]);
                     }
@@ -301,7 +345,7 @@ class MantenimientoMobiliarioController extends Controller
 
             // Restaurar estado físico previo del mueble preservando Área Común (🟡-1 & 🟡-2)
             if ($mantenimientoBloqueado->estado_fisico_anterior) {
-                $tieneAsignacion = $mobiliario->asignacionesActivas()->exists();
+                $tieneAsignacion = $mobiliario->estaAsignado();
                 $asignacionActiva = $mantenimientoBloqueado->asignacion_id ? Asignacion::find($mantenimientoBloqueado->asignacion_id) : null;
                 $esAreaComun = (bool) ($mantenimientoBloqueado->es_area_comun || ($asignacionActiva?->es_area_comun ?? $mobiliario->esEquipoAreaComun()));
 

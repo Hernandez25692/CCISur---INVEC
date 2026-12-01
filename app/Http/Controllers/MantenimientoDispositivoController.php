@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asignacion;
+use App\Models\AsignacionDetalle;
 use App\Models\Devolucion;
+use App\Models\DevolucionDetalle;
 use App\Models\Dispositivo;
 use App\Models\MantenimientoDispositivo;
 use Illuminate\Http\RedirectResponse;
@@ -52,7 +54,7 @@ class MantenimientoDispositivoController extends Controller
                 return redirect()->back()->with('error', 'Este dispositivo ya tiene un mantenimiento activo en proceso.');
             }
 
-            $asignacionActiva = $dispositivoBloqueado->asignacionesActivas()->first();
+            $asignacionActiva = $dispositivoBloqueado->asignacionActivaActual();
             $estadoAnterior = $dispositivoBloqueado->estado;
             $esAreaComun = (bool) ($asignacionActiva?->es_area_comun ?? $dispositivoBloqueado->esEquipoAreaComun());
 
@@ -157,10 +159,18 @@ class MantenimientoDispositivoController extends Controller
                 if ($mantenimientoBloqueado->asignacion_id) {
                     $asignacionActiva = Asignacion::lockForUpdate()->find($mantenimientoBloqueado->asignacion_id);
                 } else {
-                    $asignacionActiva = Asignacion::where('tipo', Asignacion::TIPO_DISPOSITIVO)
-                        ->where('id_referencia', $mantenimientoBloqueado->dispositivo_id)
-                        ->whereNull('deleted_at')
-                        ->whereDoesntHave('devolucion')
+                    $asignacionActiva = Asignacion::whereNull('deleted_at')
+                        ->where(function ($q) use ($mantenimientoBloqueado): void {
+                            $q->where(function ($sub) use ($mantenimientoBloqueado): void {
+                                $sub->where('tipo', Asignacion::TIPO_DISPOSITIVO)
+                                    ->where('id_referencia', $mantenimientoBloqueado->dispositivo_id)
+                                    ->whereDoesntHave('devolucion');
+                            })->orWhereHas('detalles', function ($det) use ($mantenimientoBloqueado): void {
+                                $det->where('tipo', Asignacion::TIPO_DISPOSITIVO)
+                                    ->where('dispositivo_id', $mantenimientoBloqueado->dispositivo_id)
+                                    ->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                            });
+                        })
                         ->lockForUpdate()
                         ->first();
                 }
@@ -234,7 +244,7 @@ class MantenimientoDispositivoController extends Controller
                     }
 
                     // Recalcular disponibilidad según asignaciones realmente activas y condición de área común (🔴-2 & 🟡-1)
-                    $tieneCustodiaActiva = $dispositivo->asignacionesActivas()->exists();
+                    $tieneCustodiaActiva = $dispositivo->estaAsignado();
                     $esAreaComun = (bool) ($mantenimientoBloqueado->es_area_comun || ($asignacionActiva?->es_area_comun ?? $dispositivo->esEquipoAreaComun()));
 
                     $dispositivo->estado = $estadoResultante;
@@ -264,7 +274,10 @@ class MantenimientoDispositivoController extends Controller
                 // Si estaba asignado o tiene devolución previa, sincronizar trazabilidad de devolución (🟡-13)
                 $asignacionADevolver = $asignacionActiva;
                 if ($asignacionADevolver) {
-                    $devolucionExistente = $asignacionADevolver->devolucion()->lockForUpdate()->first();
+                    $devolucionExistente = $mantenimientoBloqueado->devolucion_id
+                        ? Devolucion::lockForUpdate()->find($mantenimientoBloqueado->devolucion_id)
+                        : (! $asignacionADevolver->esMultiple() ? $asignacionADevolver->devolucion()->lockForUpdate()->first() : null);
+
                     if ($devolucionExistente) {
                         $devolucionExistente->update([
                             'estado_devuelto' => 'Dañado / Defectuoso',
@@ -273,6 +286,13 @@ class MantenimientoDispositivoController extends Controller
                                 950
                             ),
                         ]);
+                        $devolucionExistente->detalles()
+                            ->where('tipo', Asignacion::TIPO_DISPOSITIVO)
+                            ->where('dispositivo_id', $dispositivo->id)
+                            ->update([
+                                'estado_devuelto' => 'Dañado / Defectuoso',
+                                'destino' => DevolucionDetalle::DESTINO_BAJA,
+                            ]);
                         if (! $mantenimientoBloqueado->devolucion_id) {
                             $mantenimientoBloqueado->update(['devolucion_id' => $devolucionExistente->id]);
                         }
@@ -285,6 +305,30 @@ class MantenimientoDispositivoController extends Controller
                             'recibido_por' => Auth::user()->name ?? 'Administración TI',
                             'observaciones' => \Illuminate\Support\Str::limit("Devuelto por daño irreparable en revisión técnica: {$diagnostico}", 950),
                         ]);
+
+                        if ($asignacionADevolver->esMultiple()) {
+                            $detalleAsig = $asignacionADevolver->detalles()
+                                ->where('tipo', Asignacion::TIPO_DISPOSITIVO)
+                                ->where('dispositivo_id', $dispositivo->id)
+                                ->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA)
+                                ->lockForUpdate()
+                                ->first();
+
+                            if ($detalleAsig) {
+                                $detalleAsig->update(['estado_custodia' => AsignacionDetalle::CUSTODIA_DEVUELTO]);
+                            }
+
+                            DevolucionDetalle::create([
+                                'devolucion_id' => $devolucion->id,
+                                'asignacion_detalle_id' => $detalleAsig?->id,
+                                'tipo' => Asignacion::TIPO_DISPOSITIVO,
+                                'dispositivo_id' => $dispositivo->id,
+                                'estado_anterior' => $mantenimientoBloqueado->estado_fisico_anterior ?? $dispositivo->estado,
+                                'estado_devuelto' => 'Dañado / Defectuoso',
+                                'destino' => DevolucionDetalle::DESTINO_BAJA,
+                                'observaciones' => \Illuminate\Support\Str::limit("Daño irreparable en taller: {$diagnostico}", 480),
+                            ]);
+                        }
 
                         $mantenimientoBloqueado->update(['devolucion_id' => $devolucion->id]);
                     }
@@ -358,7 +402,7 @@ class MantenimientoDispositivoController extends Controller
 
             // Restaurar estado físico previo del dispositivo preservando Área Común (🟡-1 & 🟡-2)
             if ($mantenimientoBloqueado->estado_fisico_anterior) {
-                $tieneAsignacion = $dispositivo->asignacionesActivas()->exists();
+                $tieneAsignacion = $dispositivo->estaAsignado();
                 $asignacionActiva = $mantenimientoBloqueado->asignacion_id ? \App\Models\Asignacion::find($mantenimientoBloqueado->asignacion_id) : null;
                 $esAreaComun = (bool) ($mantenimientoBloqueado->es_area_comun || ($asignacionActiva?->es_area_comun ?? $dispositivo->esEquipoAreaComun()));
 
