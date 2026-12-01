@@ -25,7 +25,7 @@ class DashboardController extends Controller
 
         // Solo asignaciones activas (bajo custodia vigente, sin devolución registrada)
         $ultimasAsignaciones = Asignacion::activas()
-            ->with(['empleado', 'mobiliario', 'dispositivo'])
+            ->with(['empleado', 'mobiliario', 'dispositivo', 'detalles.dispositivo', 'detalles.mobiliario'])
             ->latest('id')
             ->take(5)
             ->get();

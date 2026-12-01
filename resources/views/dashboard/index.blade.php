@@ -93,6 +93,13 @@
                 @forelse ($ultimasAsignaciones as $asig)
                     @php
                         $referencia = $asig->tipo === 'mobiliario' ? $asig->mobiliario : $asig->dispositivo;
+                        $detallesActivos = $asig->esMultiple()
+                            ? $asig->detalles->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA)
+                            : collect();
+                        $nombreBienActivo = $asig->esMultiple()
+                            ? ($detallesActivos->map(fn($d) => $d->bien?->nombre)->filter()->join(', ') ?: $asig->nombre_bien)
+                            : $asig->nombre_bien;
+                        $conteoActivos = $asig->esMultiple() ? $detallesActivos->count() : 1;
                     @endphp
                     <div class="py-3.5 space-y-2.5">
                         <div class="flex items-start justify-between gap-2">
@@ -101,12 +108,11 @@
                                     <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-brand-navy-50 text-brand-navy border border-brand-navy/10 shrink-0">
                                         #{{ $asig->id }}
                                     </span>
-                                    @if ($referencia?->etiqueta)
-                                        <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-gray-100 text-brand-navy border border-gray-200 shrink-0">
-                                            {{ $referencia->etiqueta }}
+                                    @if ($asig->esMultiple())
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/20 shrink-0">
+                                            <i class="fas fa-boxes-stacked text-[9px]" aria-hidden="true"></i> Múltiple ({{ $conteoActivos }})
                                         </span>
-                                    @endif
-                                    @if ($asig->tipo === 'dispositivo')
+                                    @elseif ($asig->tipo === 'dispositivo')
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20 shrink-0">
                                             <i class="fas fa-laptop text-[9px]" aria-hidden="true"></i> Dispositivo
                                         </span>
@@ -115,10 +121,26 @@
                                             <i class="fas fa-chair text-[9px]" aria-hidden="true"></i> Mobiliario
                                         </span>
                                     @endif
+                                    @if (!$asig->esMultiple() && $referencia?->etiqueta)
+                                        <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-gray-100 text-brand-navy border border-gray-200 shrink-0">
+                                            {{ $referencia->etiqueta }}
+                                        </span>
+                                    @endif
                                 </div>
                                 <h3 class="text-sm font-bold text-gray-900 break-words mt-1">
-                                    {{ $asig->nombre_bien }}
+                                    {{ $nombreBienActivo }}
                                 </h3>
+                                @if ($asig->esMultiple() && $detallesActivos->isNotEmpty())
+                                    <div class="flex flex-wrap gap-1 mt-1.5">
+                                        @foreach ($detallesActivos as $det)
+                                            @if ($det->bien?->etiqueta)
+                                                <span class="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded border {{ $det->tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200' }}" title="{{ $det->bien->nombre }} ({{ ucfirst($det->tipo) }})">
+                                                    {{ $det->bien->etiqueta }}
+                                                </span>
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                @endif
                             </div>
                             <span class="text-[11px] text-gray-400 font-medium shrink-0">
                                 {{ $asig->fecha_entrega->format('d/m/Y') }}
@@ -182,6 +204,13 @@
                         @forelse ($ultimasAsignaciones as $asig)
                             @php
                                 $referencia = $asig->tipo === 'mobiliario' ? $asig->mobiliario : $asig->dispositivo;
+                                $detallesActivos = $asig->esMultiple()
+                                    ? $asig->detalles->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA)
+                                    : collect();
+                                $nombreBienActivo = $asig->esMultiple()
+                                    ? ($detallesActivos->map(fn($d) => $d->bien?->nombre)->filter()->join(', ') ?: $asig->nombre_bien)
+                                    : $asig->nombre_bien;
+                                $conteoActivos = $asig->esMultiple() ? $detallesActivos->count() : 1;
                             @endphp
                             <tr class="hover:bg-brand-navy-50/30 transition">
                                 <td class="py-3 px-4 font-mono font-bold text-brand-navy text-xs">#{{ $asig->id }}</td>
@@ -213,7 +242,12 @@
                                     @endif
                                 </td>
                                 <td class="py-3 px-4 whitespace-nowrap">
-                                    @if ($asig->tipo === 'dispositivo')
+                                    @if ($asig->esMultiple())
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/20">
+                                            <i class="fas fa-boxes-stacked text-[10px]" aria-hidden="true"></i>
+                                            Múltiple ({{ $conteoActivos }})
+                                        </span>
+                                    @elseif ($asig->tipo === 'dispositivo')
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
                                             <i class="fas fa-laptop text-[10px]" aria-hidden="true"></i>
                                             Dispositivo
@@ -226,9 +260,24 @@
                                     @endif
                                 </td>
                                 <td class="py-3 px-4 text-xs">
-                                    <div class="font-semibold text-gray-900">{{ $asig->nombre_bien }}</div>
-                                    @if ($referencia?->etiqueta)
-                                        <span class="font-mono text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">{{ $referencia->etiqueta }}</span>
+                                    @if ($asig->esMultiple())
+                                        <div class="font-semibold text-gray-900 leading-snug">{{ $nombreBienActivo }}</div>
+                                        @if ($detallesActivos->isNotEmpty())
+                                            <div class="flex flex-wrap gap-1 mt-1">
+                                                @foreach ($detallesActivos as $det)
+                                                    @if ($det->bien?->etiqueta)
+                                                        <span class="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded border {{ $det->tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200' }}" title="{{ $det->bien->nombre }} ({{ ucfirst($det->tipo) }})">
+                                                            {{ $det->bien->etiqueta }}
+                                                        </span>
+                                                    @endif
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    @else
+                                        <div class="font-semibold text-gray-900">{{ $asig->nombre_bien }}</div>
+                                        @if ($referencia?->etiqueta)
+                                            <span class="font-mono text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">{{ $referencia->etiqueta }}</span>
+                                        @endif
                                     @endif
                                 </td>
                                 <td class="py-3 px-4 whitespace-nowrap text-gray-600 text-xs">

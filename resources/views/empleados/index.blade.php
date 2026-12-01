@@ -180,9 +180,11 @@
                                         {{ $e->ubicacion }}
                                     </td>
                                     <td class="px-4 py-3 whitespace-nowrap">
-                                        @if (($e->asignaciones_activas_count ?? 0) > 0)
-                                            <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset bg-brand-navy-50 text-brand-navy ring-brand-navy/20">
-                                                {{ $e->asignaciones_activas_count }} {{ $e->asignaciones_activas_count === 1 ? 'asignado' : 'asignados' }}
+                                        @php $totalBienesActivos = $e->total_bienes_activos; @endphp
+                                        @if ($totalBienesActivos > 0)
+                                            <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset bg-brand-navy-50 text-brand-navy ring-brand-navy/20"
+                                                title="{{ $totalBienesActivos }} {{ $totalBienesActivos === 1 ? 'bien' : 'bienes' }} en {{ $e->asignaciones_activas_count }} {{ $e->asignaciones_activas_count === 1 ? 'acta activa' : 'actas activas' }}">
+                                                {{ $totalBienesActivos }} {{ $totalBienesActivos === 1 ? 'asignado' : 'asignados' }}
                                             </span>
                                         @else
                                             <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset bg-gray-100 text-gray-600 ring-gray-500/20">
@@ -252,9 +254,10 @@
                                     <h3 class="text-sm font-bold text-gray-900">{{ $e->nombre_completo }}</h3>
                                     <p class="text-xs font-mono text-gray-500">Identidad: {{ $e->identidad_formateada }}</p>
                                 </div>
-                                @if (($e->asignaciones_activas_count ?? 0) > 0)
+                                @php $totalBienesActivos = $e->total_bienes_activos; @endphp
+                                @if ($totalBienesActivos > 0)
                                     <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset shrink-0 bg-brand-navy-50 text-brand-navy ring-brand-navy/20">
-                                        {{ $e->asignaciones_activas_count }} {{ $e->asignaciones_activas_count === 1 ? 'asignado' : 'asignados' }}
+                                        {{ $totalBienesActivos }} {{ $totalBienesActivos === 1 ? 'asignado' : 'asignados' }}
                                     </span>
                                 @else
                                     <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset shrink-0 bg-gray-100 text-gray-600 ring-gray-500/20">

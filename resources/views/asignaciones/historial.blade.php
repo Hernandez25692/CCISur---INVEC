@@ -3,19 +3,18 @@
         <!-- Encabezado y navegación de retorno -->
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-                @if ($empleado->trashed())
-                    <a href="{{ route('empleados.bajas') }}"
-                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-navy hover:text-brand-gold-700 transition mb-2">
-                        <i class="fas fa-arrow-left text-[10px]" aria-hidden="true"></i>
-                        Volver a Colaboradores Dados de Baja
-                    </a>
-                @else
-                    <a href="{{ route('empleados.index') }}"
-                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-navy hover:text-brand-gold-700 transition mb-2">
-                        <i class="fas fa-arrow-left text-[10px]" aria-hidden="true"></i>
-                        Volver a Colaboradores
-                    </a>
-                @endif
+                @php
+                    $volverHistorialUrl = \App\Support\SmartBack::url($empleado->trashed() ? route('empleados.bajas') : route('empleados.index'));
+                    $volverHistorialLabel = \App\Support\SmartBack::label(
+                        $volverHistorialUrl,
+                        $empleado->trashed() ? 'Volver a Colaboradores Dados de Baja' : 'Volver a Colaboradores'
+                    );
+                @endphp
+                <a href="{{ $volverHistorialUrl }}"
+                    class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-navy hover:text-brand-gold-700 transition mb-2">
+                    <i class="fas fa-arrow-left text-[10px]" aria-hidden="true"></i>
+                    {{ $volverHistorialLabel }}
+                </a>
                 <h1 class="text-2xl sm:text-3xl font-bold text-brand-navy">Expediente de Asignaciones y Devoluciones</h1>
                 <p class="mt-1 text-sm text-gray-500">Historial documental de actas de entrega y devolución por colaborador</p>
             </div>
@@ -78,7 +77,7 @@
                 <div class="px-3.5 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200/70 flex items-center gap-2.5">
                     <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
                     <div class="text-xs">
-                        <span class="text-emerald-800 font-medium">En su poder:</span>
+                        <span class="text-emerald-800 font-medium">Bienes en su poder:</span>
                         <span class="font-bold text-emerald-900 ml-1">{{ $totalActivos ?? 0 }}</span>
                     </div>
                 </div>
@@ -86,8 +85,16 @@
                 <div class="px-3.5 py-2 rounded-lg bg-gray-50 border border-gray-200 flex items-center gap-2.5">
                     <span class="w-2 h-2 rounded-full bg-gray-400" aria-hidden="true"></span>
                     <div class="text-xs">
-                        <span class="text-gray-600 font-medium">Devueltos:</span>
+                        <span class="text-gray-600 font-medium">Bienes devueltos:</span>
                         <span class="font-bold text-brand-navy ml-1">{{ $totalDevueltos ?? 0 }}</span>
+                    </div>
+                </div>
+
+                <div class="px-3.5 py-2 rounded-lg bg-brand-navy-50/60 border border-brand-navy/15 flex items-center gap-2.5">
+                    <i class="fas fa-file-contract text-[11px] text-brand-navy/70" aria-hidden="true"></i>
+                    <div class="text-xs">
+                        <span class="text-brand-navy/80 font-medium">Actas:</span>
+                        <span class="font-bold text-brand-navy ml-1">{{ $empleado->asignaciones_count ?? 0 }}</span>
                     </div>
                 </div>
             </div>
@@ -132,7 +139,7 @@
             <form method="GET" action="{{ route('asignaciones.historial', $empleado->id) }}"
                 :class="{ 'block': mostrarFiltros, 'hidden': !mostrarFiltros }"
                 class="{{ ($hayFiltros ?? false) ? 'block' : 'hidden' }} sm:block p-5">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                         <label for="filtro_buscar" class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1">
                             Bien, etiqueta o área
@@ -151,6 +158,19 @@
                             <option value="">Todas</option>
                             <option value="mobiliario" @selected(request('tipo') === 'mobiliario')>Mobiliario</option>
                             <option value="dispositivo" @selected(request('tipo') === 'dispositivo')>Dispositivo</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="filtro_estado" class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1">
+                            Estado de custodia
+                        </label>
+                        <select id="filtro_estado" name="estado"
+                            class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
+                            <option value="">Todos los estados</option>
+                            <option value="en_poder" @selected(request('estado') === 'en_poder')>En su poder (activos)</option>
+                            <option value="parcial" @selected(request('estado') === 'parcial')>Devolución parcial</option>
+                            <option value="devuelto" @selected(request('estado') === 'devuelto')>Devuelto completo</option>
                         </select>
                     </div>
                 </div>
@@ -209,130 +229,433 @@
             @else
                 <!-- Vista de Tabla para Escritorio y Tablet (md+) -->
                 <div class="hidden md:block overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200 text-sm">
+                    <table class="min-w-full divide-y divide-gray-200 text-xs">
                         <caption class="sr-only">Historial de asignaciones y devoluciones de {{ $empleado->nombre_completo }}</caption>
                         <thead class="bg-brand-navy text-white">
                             <tr>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Etiqueta</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Bien Asignado</th>
-                                <th scope="col" class="hidden xl:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Área</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Entrega</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Estado / Devolución</th>
-                                <th scope="col" class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">Actas PDF</th>
+                                <th scope="col" class="px-3.5 py-3 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap"># Acta / Tipo</th>
+                                <th scope="col" class="px-3.5 py-3 text-left text-xs font-semibold uppercase tracking-wider min-w-[220px]">Bien(es) Asignado(s)</th>
+                                <th scope="col" class="hidden xl:table-cell px-3.5 py-3 text-left text-xs font-semibold uppercase tracking-wider">Área</th>
+                                <th scope="col" class="px-3.5 py-3 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Entrega</th>
+                                <th scope="col" class="px-3.5 py-3 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Estado / Devolución</th>
+                                <th scope="col" class="px-3.5 py-3 text-center text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Actas y PDFs</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-gray-100">
-                            @foreach ($asignaciones as $item)
-                                <tr class="even:bg-gray-50/50 hover:bg-brand-gold-50/40 transition-colors">
-                                    <td class="px-4 py-3 whitespace-nowrap">
-                                        <span class="px-2.5 py-0.5 bg-brand-navy-50 text-brand-navy text-xs font-mono font-medium rounded-md">
-                                            {{ $item->etiqueta_bien }}
-                                        </span>
-                                        <div class="mt-0.5 text-xs text-gray-500 capitalize">{{ $item->tipo }}</div>
+                        @foreach ($asignaciones as $item)
+                            @php
+                                $tipoFiltro = request('tipo');
+                                $esMultiple = $item->esMultiple();
+                                $correlativo = 'ASIG-' . ($item->fecha_entrega ? $item->fecha_entrega->format('Y') : date('Y')) . '-' . str_pad((string) $item->id, 4, '0', STR_PAD_LEFT);
+                                $detallesVisibles = ($esMultiple && in_array($tipoFiltro, ['dispositivo', 'mobiliario'], true))
+                                    ? $item->detalles->where('tipo', $tipoFiltro)->values()
+                                    : $item->detalles;
+                                $totalDetalles = $item->detalles->count();
+                                $enCustodia = $esMultiple ? $item->totalEnCustodia() : ($item->devolucion ? 0 : 1);
+                                $devueltos = $esMultiple ? $item->totalDevueltos() : ($item->devolucion ? 1 : 0);
+                                $devolucionesOrdenadas = $item->devoluciones->sortByDesc('id')->values();
+                                $ultimaDevolucion = $devolucionesOrdenadas->first() ?? $item->devolucion;
+
+                                // Mapear qué devolución corresponde a cada detalle (para actas múltiples/parciales)
+                                $devolucionPorDetalleId = [];
+                                foreach ($devolucionesOrdenadas as $devActa) {
+                                    foreach ($devActa->detalles as $devDet) {
+                                        if ($devDet->asignacion_detalle_id) {
+                                            $devolucionPorDetalleId[$devDet->asignacion_detalle_id] = $devActa;
+                                        }
+                                    }
+                                }
+
+                                $conteoDisp = $detallesVisibles->where('tipo', 'dispositivo')->count();
+                                $conteoMob = $detallesVisibles->where('tipo', 'mobiliario')->count();
+                            @endphp
+                            <tbody x-data="{ abierto: false, menuDevs: false }" class="bg-white divide-y divide-gray-100 border-b border-gray-100">
+                                <tr class="hover:bg-brand-gold-50/35 transition-colors">
+                                    {{-- # Acta / Tipo --}}
+                                    <td class="px-3.5 py-3 whitespace-nowrap">
+                                        <a href="{{ route('asignaciones.show', ['asignacion' => $item->id, 'return_to' => request()->fullUrl()]) }}"
+                                            class="font-mono font-bold text-brand-navy hover:text-brand-gold-700 hover:underline transition">
+                                            {{ $correlativo }}
+                                        </a>
+                                        <div class="mt-1">
+                                            @if ($esMultiple)
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/20">
+                                                    <i class="fas fa-boxes-stacked text-[9px]" aria-hidden="true"></i>
+                                                    Múltiple ({{ $detallesVisibles->count() }})
+                                                </span>
+                                            @else
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $item->tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700 ring-blue-600/20' : 'bg-amber-50 text-amber-700 ring-amber-600/20' }} ring-1 ring-inset">
+                                                    <i class="fas {{ $item->tipo === 'dispositivo' ? 'fa-laptop' : 'fa-chair' }} text-[9px]" aria-hidden="true"></i>
+                                                    {{ ucfirst($item->tipo) }}
+                                                </span>
+                                            @endif
+                                        </div>
                                     </td>
-                                    <td class="px-4 py-3">
-                                        <div class="font-medium text-gray-900">{{ $item->nombre_bien }}</div>
-                                        <div class="xl:hidden text-xs text-gray-500">Área: {{ $item->area }}</div>
+
+                                    {{-- Bien(es) Asignado(s) --}}
+                                    <td class="px-3.5 py-3">
+                                        @if ($esMultiple)
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <button type="button" @click="abierto = !abierto"
+                                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 transition cursor-pointer select-none">
+                                                    <i class="fas fa-list-ul text-[10px] text-purple-600" aria-hidden="true"></i>
+                                                    <span x-text="abierto ? 'Ocultar detalle' : 'Ver {{ $detallesVisibles->count() }} {{ $detallesVisibles->count() === 1 ? 'bien' : 'bienes' }}'"></span>
+                                                    <i class="fas fa-chevron-down text-[9px] text-purple-500 transition-transform duration-200"
+                                                        :class="abierto ? 'rotate-180' : ''" aria-hidden="true"></i>
+                                                </button>
+                                                <span class="text-[11px] text-gray-500">
+                                                    @if ($conteoDisp > 0 && $conteoMob > 0)
+                                                        {{ $conteoDisp }} disp. &bull; {{ $conteoMob }} mob.
+                                                    @elseif ($conteoDisp > 0)
+                                                        {{ $conteoDisp }} {{ $conteoDisp === 1 ? 'dispositivo' : 'dispositivos' }}
+                                                    @elseif ($conteoMob > 0)
+                                                        {{ $conteoMob }} mobiliario
+                                                    @endif
+                                                </span>
+                                            </div>
+                                            <div class="xl:hidden text-[11px] text-gray-500 mt-1">Área: {{ $item->area }}</div>
+                                        @else
+                                            <div class="font-semibold text-gray-900">{{ $item->nombre_bien }}</div>
+                                            <div class="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                                <span class="px-1.5 py-0.5 bg-brand-navy-50 text-brand-navy text-[10px] font-mono font-semibold rounded border border-brand-navy/10 whitespace-nowrap">
+                                                    {{ $item->etiqueta_bien }}
+                                                </span>
+                                                <span class="xl:hidden text-[11px] text-gray-500">&bull; {{ $item->area }}</span>
+                                            </div>
+                                        @endif
                                     </td>
-                                    <td class="hidden xl:table-cell px-4 py-3 text-gray-600">
+
+                                    {{-- Área --}}
+                                    <td class="hidden xl:table-cell px-3.5 py-3 text-gray-600">
                                         {{ $item->area }}
                                     </td>
-                                    <td class="px-4 py-3 whitespace-nowrap">
-                                        <div class="text-gray-900 font-medium">{{ $item->fecha_entrega?->format('d/m/Y') ?? 'N/A' }}</div>
-                                        <div class="text-xs text-gray-500">Entregó: {{ $item->entregado_por }}</div>
+
+                                    {{-- Entrega --}}
+                                    <td class="px-3.5 py-3 whitespace-nowrap">
+                                        <div class="text-gray-900 font-semibold">{{ $item->fecha_entrega?->format('d/m/Y') ?? 'N/A' }}</div>
+                                        <div class="text-[11px] text-gray-500">Entregó: {{ $item->entregado_por }}</div>
                                     </td>
-                                    <td class="px-4 py-3 whitespace-nowrap">
-                                        @if ($item->devolucion)
-                                            <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset bg-gray-100 text-gray-700 ring-gray-500/20">
-                                                Devuelto · {{ $item->devolucion->fecha_devolucion?->format('d/m/Y') }}
+
+                                    {{-- Estado / Devolución --}}
+                                    <td class="px-3.5 py-3 whitespace-nowrap">
+                                        @if ($esMultiple && $enCustodia > 0 && $devueltos > 0)
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-full ring-1 ring-inset bg-amber-50 text-amber-800 ring-amber-600/25">
+                                                <i class="fas fa-adjust text-[9px]" aria-hidden="true"></i>
+                                                Parcial ({{ $devueltos }}/{{ $totalDetalles }} dev.)
                                             </span>
-                                            <div class="mt-0.5 text-xs text-gray-500">Recibió: {{ $item->devolucion->recibido_por }}</div>
+                                            @if ($ultimaDevolucion)
+                                                <div class="mt-0.5 text-[11px] text-gray-500">
+                                                    Últ. dev: {{ $ultimaDevolucion->fecha_devolucion?->format('d/m/Y') }}
+                                                </div>
+                                            @endif
+                                        @elseif ($enCustodia === 0 && $ultimaDevolucion)
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-full ring-1 ring-inset bg-gray-100 text-gray-700 ring-gray-500/25">
+                                                <i class="fas fa-check-circle text-[9px] text-gray-500" aria-hidden="true"></i>
+                                                Devuelto completo
+                                            </span>
+                                            <div class="mt-0.5 text-[11px] text-gray-500">
+                                                {{ $ultimaDevolucion->fecha_devolucion?->format('d/m/Y') }} &bull; {{ $ultimaDevolucion->recibido_por }}
+                                            </div>
                                         @else
-                                            <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset bg-emerald-50 text-emerald-700 ring-emerald-600/20">
-                                                En su poder
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-full ring-1 ring-inset bg-emerald-50 text-emerald-700 ring-emerald-600/20">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                                                En su poder{{ $esMultiple ? " ({$enCustodia}/{$totalDetalles})" : '' }}
                                             </span>
                                         @endif
                                     </td>
-                                    <td class="px-4 py-3 whitespace-nowrap text-right">
-                                        <div class="inline-flex items-center justify-end gap-2">
-                                            <a href="{{ route('asignaciones.pdf', $item->id) }}" target="_blank" rel="noopener"
-                                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-navy-50 text-brand-navy text-xs font-semibold hover:bg-brand-navy hover:text-white transition"
-                                                title="Ver Acta de Entrega en PDF">
-                                                <i class="fas fa-file-pdf text-xs" aria-hidden="true"></i>
-                                                Entrega
+
+                                    {{-- Actas y PDFs --}}
+                                    <td class="px-3.5 py-3 whitespace-nowrap text-center">
+                                        <div class="inline-flex items-center justify-center gap-1.5">
+                                            <a href="{{ route('asignaciones.show', ['asignacion' => $item->id, 'return_to' => request()->fullUrl()]) }}"
+                                                class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-100 text-brand-navy text-xs font-semibold hover:bg-gray-200 transition"
+                                                title="Ver detalle del acta de asignación">
+                                                <i class="fas fa-eye text-[11px]" aria-hidden="true"></i>
+                                                <span>Ver</span>
                                             </a>
 
-                                            @if ($item->devolucion)
-                                                <a href="{{ route('devoluciones.pdf', $item->devolucion->id) }}" target="_blank" rel="noopener"
-                                                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-gold-50 text-brand-navy text-xs font-semibold hover:bg-brand-gold transition"
-                                                    title="Ver Acta de Devolución en PDF">
-                                                    <i class="fas fa-file-pdf text-xs text-brand-gold-700" aria-hidden="true"></i>
-                                                    Devolución
+                                            <a href="{{ route('asignaciones.pdf', $item->id) }}" target="_blank" rel="noopener"
+                                                class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-brand-navy-50 text-brand-navy text-xs font-semibold hover:bg-brand-navy hover:text-white transition"
+                                                title="Descargar Acta de Entrega en PDF">
+                                                <i class="fas fa-file-pdf text-[11px]" aria-hidden="true"></i>
+                                                <span>Entrega</span>
+                                            </a>
+
+                                            @if ($devolucionesOrdenadas->count() > 1)
+                                                <div class="relative inline-block text-left">
+                                                    <button type="button" @click="menuDevs = !menuDevs" @click.outside="menuDevs = false"
+                                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-brand-gold-50 text-brand-navy text-xs font-semibold hover:bg-brand-gold transition cursor-pointer">
+                                                        <i class="fas fa-file-pdf text-[11px] text-brand-gold-700" aria-hidden="true"></i>
+                                                        <span>Devol. ({{ $devolucionesOrdenadas->count() }})</span>
+                                                        <i class="fas fa-chevron-down text-[9px]" aria-hidden="true"></i>
+                                                    </button>
+                                                    <div x-show="menuDevs" x-cloak
+                                                        class="absolute right-0 mt-1 w-60 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-30 text-left">
+                                                        @foreach ($devolucionesOrdenadas as $devActa)
+                                                            @php
+                                                                $corrDev = 'DEV-INV-' . ($devActa->fecha_devolucion ? $devActa->fecha_devolucion->format('Y') : date('Y')) . '-' . str_pad((string) $devActa->id, 4, '0', STR_PAD_LEFT);
+                                                                $cantBienesDev = $devActa->detalles->count();
+                                                            @endphp
+                                                            <div class="px-3 py-1.5 hover:bg-gray-50 flex items-center justify-between gap-2 text-[11px]">
+                                                                <div>
+                                                                    <div class="font-mono font-bold text-brand-navy">{{ $corrDev }}</div>
+                                                                    <div class="text-[10px] text-gray-500">
+                                                                        {{ $devActa->fecha_devolucion?->format('d/m/Y') }}
+                                                                        @if ($cantBienesDev > 0)
+                                                                            &bull; {{ $cantBienesDev }} {{ $cantBienesDev === 1 ? 'bien' : 'bienes' }}
+                                                                        @endif
+                                                                    </div>
+                                                                </div>
+                                                                <div class="flex items-center gap-1">
+                                                                    <a href="{{ route('devoluciones.show', ['devolucion' => $devActa->id, 'return_to' => request()->fullUrl()]) }}"
+                                                                        class="p-1 rounded text-brand-navy hover:bg-gray-200" title="Ver acta">
+                                                                        <i class="fas fa-eye text-[10px]"></i>
+                                                                    </a>
+                                                                    <a href="{{ route('devoluciones.pdf', $devActa->id) }}" target="_blank" rel="noopener"
+                                                                        class="p-1 rounded text-brand-gold-700 hover:bg-brand-gold-50" title="Descargar PDF">
+                                                                        <i class="fas fa-file-pdf text-[10px]"></i>
+                                                                    </a>
+                                                                </div>
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @elseif ($ultimaDevolucion)
+                                                <a href="{{ route('devoluciones.pdf', $ultimaDevolucion->id) }}" target="_blank" rel="noopener"
+                                                    class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-brand-gold-50 text-brand-navy text-xs font-semibold hover:bg-brand-gold transition"
+                                                    title="Descargar Acta de Devolución en PDF">
+                                                    <i class="fas fa-file-pdf text-[11px] text-brand-gold-700" aria-hidden="true"></i>
+                                                    <span>Devolución</span>
                                                 </a>
                                             @else
                                                 <button type="button"
                                                     data-swal-locked
                                                     data-swal-title="Sin acta de devolución"
                                                     data-swal-text="Este bien aún continúa en poder del colaborador, por lo que no se ha emitido un acta de devolución."
-                                                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-400 text-xs font-semibold cursor-not-allowed"
+                                                    class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-100 text-gray-400 text-xs font-semibold cursor-not-allowed"
                                                     title="Aún no cuenta con acta de devolución">
-                                                    <i class="fas fa-file-pdf text-xs" aria-hidden="true"></i>
-                                                    Devolución
+                                                    <i class="fas fa-file-pdf text-[11px]" aria-hidden="true"></i>
+                                                    <span>Devolución</span>
                                                 </button>
                                             @endif
                                         </div>
                                     </td>
                                 </tr>
-                            @endforeach
-                        </tbody>
+
+                                {{-- Fila expandible interactiva para desglose de bienes en actas múltiples --}}
+                                @if ($esMultiple)
+                                    <tr x-show="abierto" x-cloak class="bg-purple-50/35">
+                                        <td colspan="6" class="px-5 py-3.5 border-t border-purple-100">
+                                            <div class="flex items-center justify-between gap-2 mb-2.5">
+                                                <p class="text-[11px] font-bold uppercase tracking-wider text-purple-900">
+                                                    <i class="fas fa-boxes-stacked mr-1 text-purple-600" aria-hidden="true"></i>
+                                                    Desglose de bienes del acta {{ $correlativo }}
+                                                </p>
+                                                <span class="text-[11px] text-gray-500">
+                                                    <strong class="text-emerald-700">{{ $enCustodia }}</strong> en custodia &bull;
+                                                    <strong class="text-gray-700">{{ $devueltos }}</strong> devueltos
+                                                </span>
+                                            </div>
+                                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                                                @foreach ($detallesVisibles as $det)
+                                                    @php
+                                                        $bienDet = $det->bien;
+                                                        $estaDevueltoDet = $det->estado_custodia === \App\Models\AsignacionDetalle::CUSTODIA_DEVUELTO;
+                                                        $devActaDet = $devolucionPorDetalleId[$det->id] ?? null;
+                                                    @endphp
+                                                    <div class="p-2.5 bg-white rounded-lg border {{ $estaDevueltoDet ? 'border-gray-200' : 'border-emerald-200/80' }} flex items-center justify-between gap-3 shadow-2xs">
+                                                        <div class="min-w-0">
+                                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                                <span class="font-mono text-[10px] font-bold text-brand-navy bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 whitespace-nowrap">
+                                                                    {{ $bienDet?->etiqueta ?? 'Sin placa' }}
+                                                                </span>
+                                                                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded {{ $det->tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700' }}">
+                                                                    {{ ucfirst($det->tipo) }}
+                                                                </span>
+                                                            </div>
+                                                            <p class="text-xs font-semibold text-gray-900 truncate mt-1" title="{{ $bienDet?->nombre ?? 'Bien' }}">
+                                                                {{ $bienDet?->nombre ?? 'Bien no disponible' }}
+                                                            </p>
+                                                        </div>
+
+                                                        <div class="shrink-0 text-right">
+                                                            @if ($estaDevueltoDet)
+                                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-700">
+                                                                    <i class="fas fa-check text-[8px]"></i> Devuelto
+                                                                </span>
+                                                                @if ($devActaDet)
+                                                                    <div class="mt-1 flex items-center justify-end gap-1.5">
+                                                                        <a href="{{ route('devoluciones.show', ['devolucion' => $devActaDet->id, 'return_to' => request()->fullUrl()]) }}"
+                                                                            class="text-[10px] font-semibold text-brand-navy hover:underline">
+                                                                            Acta #{{ $devActaDet->id }}
+                                                                        </a>
+                                                                        <a href="{{ route('devoluciones.pdf', $devActaDet->id) }}" target="_blank" rel="noopener"
+                                                                            class="text-[10px] text-brand-gold-700 hover:underline" title="Descargar PDF de devolución">
+                                                                            <i class="fas fa-file-pdf"></i>
+                                                                        </a>
+                                                                    </div>
+                                                                @endif
+                                                            @else
+                                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> En custodia
+                                                                </span>
+                                                            @endif
+                                                        </div>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+
+                                            @if ($devolucionesOrdenadas->count() > 1)
+                                                <div class="mt-3 pt-2.5 border-t border-purple-200/70 flex flex-wrap items-center gap-2">
+                                                    <span class="text-[10px] font-bold uppercase tracking-wider text-brand-navy/80">
+                                                        <i class="fas fa-file-signature mr-1 text-brand-gold-700" aria-hidden="true"></i>
+                                                        Actas de devolución emitidas ({{ $devolucionesOrdenadas->count() }}):
+                                                    </span>
+                                                    @foreach ($devolucionesOrdenadas as $devActa)
+                                                        @php
+                                                            $corrDev = 'DEV-INV-' . ($devActa->fecha_devolucion ? $devActa->fecha_devolucion->format('Y') : date('Y')) . '-' . str_pad((string) $devActa->id, 4, '0', STR_PAD_LEFT);
+                                                            $cantBienesDev = $devActa->detalles->count();
+                                                        @endphp
+                                                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-brand-gold/40 shadow-2xs text-[11px]">
+                                                            <a href="{{ route('devoluciones.show', ['devolucion' => $devActa->id, 'return_to' => request()->fullUrl()]) }}"
+                                                                class="font-mono font-bold text-brand-navy hover:underline"
+                                                                title="Ver detalle del acta {{ $corrDev }}">
+                                                                {{ $corrDev }}
+                                                            </a>
+                                                            <span class="text-[10px] text-gray-500">
+                                                                ({{ $devActa->fecha_devolucion?->format('d/m/Y') }} &bull; {{ $cantBienesDev }} {{ $cantBienesDev === 1 ? 'bien' : 'bienes' }})
+                                                            </span>
+                                                            <a href="{{ route('devoluciones.pdf', $devActa->id) }}" target="_blank" rel="noopener"
+                                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-brand-gold-50 text-brand-navy font-semibold hover:bg-brand-gold transition text-[10px]"
+                                                                title="Descargar PDF de {{ $corrDev }}">
+                                                                <i class="fas fa-file-pdf text-brand-gold-700"></i> PDF
+                                                            </a>
+                                                        </div>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endif
+                            </tbody>
+                        @endforeach
                     </table>
                 </div>
 
                 <!-- Vista de Tarjetas para Móvil (< md) -->
                 <div class="md:hidden divide-y divide-gray-100">
                     @foreach ($asignaciones as $item)
-                        <div class="p-4 space-y-3">
+                        @php
+                            $tipoFiltro = request('tipo');
+                            $esMultiple = $item->esMultiple();
+                            $correlativo = 'ASIG-' . ($item->fecha_entrega ? $item->fecha_entrega->format('Y') : date('Y')) . '-' . str_pad((string) $item->id, 4, '0', STR_PAD_LEFT);
+                            $detallesVisibles = ($esMultiple && in_array($tipoFiltro, ['dispositivo', 'mobiliario'], true))
+                                ? $item->detalles->where('tipo', $tipoFiltro)->values()
+                                : $item->detalles;
+                            $totalDetalles = $item->detalles->count();
+                            $enCustodia = $esMultiple ? $item->totalEnCustodia() : ($item->devolucion ? 0 : 1);
+                            $devueltos = $esMultiple ? $item->totalDevueltos() : ($item->devolucion ? 1 : 0);
+                            $ultimaDevolucion = $item->devoluciones->sortByDesc('id')->first() ?? $item->devolucion;
+                        @endphp
+                        <div x-data="{ abierto: false }" class="p-4 space-y-3">
                             <div class="flex items-start justify-between gap-2">
                                 <div>
-                                    <span class="inline-block px-2 py-0.5 bg-brand-navy-50 text-brand-navy text-xs font-mono font-medium rounded mb-1">
-                                        {{ $item->etiqueta_bien }}
-                                    </span>
-                                    <h3 class="text-sm font-bold text-gray-900">{{ $item->nombre_bien }}</h3>
-                                    <p class="text-xs text-gray-500 capitalize">{{ $item->tipo }} · {{ $item->area }}</p>
+                                    <a href="{{ route('asignaciones.show', ['asignacion' => $item->id, 'return_to' => request()->fullUrl()]) }}"
+                                        class="inline-block px-2 py-0.5 bg-brand-navy-50 text-brand-navy text-xs font-mono font-bold rounded mb-1">
+                                        {{ $correlativo }}
+                                    </a>
+                                    @if ($esMultiple)
+                                        <div class="flex items-center gap-1.5 mt-0.5">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/20">
+                                                <i class="fas fa-boxes-stacked text-[9px]"></i> Múltiple ({{ $detallesVisibles->count() }})
+                                            </span>
+                                            <button type="button" @click="abierto = !abierto"
+                                                class="text-[11px] font-semibold text-purple-700 underline">
+                                                <span x-text="abierto ? 'Ocultar' : 'Ver bienes'"></span>
+                                            </button>
+                                        </div>
+                                    @else
+                                        <h3 class="text-sm font-bold text-gray-900">{{ $item->nombre_bien }}</h3>
+                                        <p class="text-xs text-gray-500 font-mono">{{ $item->etiqueta_bien }}</p>
+                                    @endif
+                                    <p class="text-xs text-gray-500 mt-0.5">{{ $item->area }}</p>
                                 </div>
-                                @if ($item->devolucion)
-                                    <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset shrink-0 bg-gray-100 text-gray-700 ring-gray-500/20">
+                                @if ($esMultiple && $enCustodia > 0 && $devueltos > 0)
+                                    <span class="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-full ring-1 ring-inset shrink-0 bg-amber-50 text-amber-800 ring-amber-600/25">
+                                        Parcial ({{ $devueltos }}/{{ $totalDetalles }})
+                                    </span>
+                                @elseif ($enCustodia === 0 && $ultimaDevolucion)
+                                    <span class="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-full ring-1 ring-inset shrink-0 bg-gray-100 text-gray-700 ring-gray-500/20">
                                         Devuelto
                                     </span>
                                 @else
-                                    <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset shrink-0 bg-emerald-50 text-emerald-700 ring-emerald-600/20">
-                                        En su poder
+                                    <span class="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-full ring-1 ring-inset shrink-0 bg-emerald-50 text-emerald-700 ring-emerald-600/20">
+                                        En su poder{{ $esMultiple ? " ({$enCustodia})" : '' }}
                                     </span>
                                 @endif
                             </div>
+
+                            @if ($esMultiple)
+                                <div x-show="abierto" x-cloak class="space-y-1.5 bg-purple-50/50 p-2.5 rounded-lg border border-purple-100">
+                                    @foreach ($detallesVisibles as $det)
+                                        @php
+                                            $bienDet = $det->bien;
+                                            $estaDevueltoDet = $det->estado_custodia === \App\Models\AsignacionDetalle::CUSTODIA_DEVUELTO;
+                                        @endphp
+                                        <div class="bg-white p-2 rounded border border-purple-100 flex items-center justify-between gap-2 text-xs">
+                                            <div class="min-w-0">
+                                                <span class="font-mono text-[10px] font-bold text-brand-navy">{{ $bienDet?->etiqueta ?? 'Sin placa' }}</span>
+                                                <p class="font-medium text-gray-800 truncate">{{ $bienDet?->nombre ?? 'Bien' }}</p>
+                                            </div>
+                                            <span class="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded {{ $estaDevueltoDet ? 'bg-gray-100 text-gray-600' : 'bg-emerald-50 text-emerald-700' }}">
+                                                {{ $estaDevueltoDet ? 'Devuelto' : 'En custodia' }}
+                                            </span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
 
                             <div class="pt-2 border-t border-gray-50 text-xs text-gray-600 space-y-0.5">
                                 <p>
                                     <span class="font-semibold text-brand-navy">Entrega:</span>
                                     {{ $item->fecha_entrega?->format('d/m/Y') ?? 'N/A' }} ({{ $item->entregado_por }})
                                 </p>
-                                @if ($item->devolucion)
+                                @if ($ultimaDevolucion)
                                     <p>
-                                        <span class="font-semibold text-brand-navy">Devolución:</span>
-                                        {{ $item->devolucion->fecha_devolucion?->format('d/m/Y') }} ({{ $item->devolucion->recibido_por }})
+                                        <span class="font-semibold text-brand-navy">Última devolución:</span>
+                                        {{ $ultimaDevolucion->fecha_devolucion?->format('d/m/Y') }} ({{ $ultimaDevolucion->recibido_por }})
                                     </p>
                                 @endif
                             </div>
 
+                            @php
+                                $devolucionesMovil = $item->devoluciones->sortByDesc('id')->values();
+                            @endphp
                             <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+                                <a href="{{ route('asignaciones.show', ['asignacion' => $item->id, 'return_to' => request()->fullUrl()]) }}"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 text-brand-navy text-xs font-semibold hover:bg-gray-200 transition">
+                                    <i class="fas fa-eye text-xs" aria-hidden="true"></i>
+                                    Ver
+                                </a>
                                 <a href="{{ route('asignaciones.pdf', $item->id) }}" target="_blank" rel="noopener"
                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-navy-50 text-brand-navy text-xs font-semibold hover:bg-brand-navy hover:text-white transition">
                                     <i class="fas fa-file-pdf text-xs" aria-hidden="true"></i>
                                     Acta Entrega
                                 </a>
 
-                                @if ($item->devolucion)
-                                    <a href="{{ route('devoluciones.pdf', $item->devolucion->id) }}" target="_blank" rel="noopener"
+                                @if ($devolucionesMovil->count() > 1)
+                                    @foreach ($devolucionesMovil as $devActa)
+                                        @php
+                                            $cantBienesDev = $devActa->detalles->count();
+                                        @endphp
+                                        <a href="{{ route('devoluciones.pdf', $devActa->id) }}" target="_blank" rel="noopener"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-gold-50 text-brand-navy text-xs font-semibold hover:bg-brand-gold transition"
+                                            title="Descargar PDF del Acta #{{ $devActa->id }}">
+                                            <i class="fas fa-file-pdf text-xs text-brand-gold-700" aria-hidden="true"></i>
+                                            Dev. #{{ $devActa->id }} ({{ $cantBienesDev }})
+                                        </a>
+                                    @endforeach
+                                @elseif ($ultimaDevolucion)
+                                    <a href="{{ route('devoluciones.pdf', $ultimaDevolucion->id) }}" target="_blank" rel="noopener"
                                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-gold-50 text-brand-navy text-xs font-semibold hover:bg-brand-gold transition">
                                         <i class="fas fa-file-pdf text-xs text-brand-gold-700" aria-hidden="true"></i>
                                         Acta Devolución

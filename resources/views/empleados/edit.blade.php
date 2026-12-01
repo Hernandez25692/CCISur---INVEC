@@ -35,8 +35,9 @@
                 <div>
                     <span class="block text-sm font-medium text-brand-navy">Bienes a Cargo Actualmente</span>
                     <div class="mt-1 flex items-center justify-between h-[38px] px-3 rounded-lg bg-gray-50 border border-gray-200">
+                        @php $totalBienesActivos = $empleado->total_bienes_activos; @endphp
                         <span class="text-xs font-medium text-brand-navy">
-                            {{ $empleado->asignaciones_activas_count ?? 0 }} {{ ($empleado->asignaciones_activas_count ?? 0) === 1 ? 'bien activo' : 'bienes activos' }}
+                            {{ $totalBienesActivos }} {{ $totalBienesActivos === 1 ? 'bien activo' : 'bienes activos' }}
                         </span>
                         @if (($empleado->asignaciones_count ?? 0) > 0)
                             <a href="{{ route('asignaciones.historial', $empleado->id) }}"

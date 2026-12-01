@@ -16,7 +16,9 @@ class EmpleadoController extends Controller
 {
     public function index(Request $request): View
     {
-        $query = Empleado::query()->withCount(['asignacionesActivas', 'asignaciones']);
+        $query = Empleado::query()
+            ->with(['asignacionesActivas.detalles'])
+            ->withCount(['asignacionesActivas', 'asignaciones']);
 
         if ($request->filled('buscar')) {
             $terminoRaw = trim((string) $request->input('buscar'));
@@ -127,6 +129,7 @@ class EmpleadoController extends Controller
     {
         Gate::authorize('admin');
 
+        $empleado->load(['asignacionesActivas.detalles']);
         $empleado->loadCount(['asignacionesActivas', 'asignaciones']);
         $tieneAsignacionActiva = $empleado->tieneAsignacionesActivas();
 
@@ -281,13 +284,26 @@ class EmpleadoController extends Controller
 
     public function historial(Request $request, Empleado $empleado): View
     {
-        $empleado->load(['dadoDeBajaPor', 'reactivadoPor']);
+        $empleado->load([
+            'dadoDeBajaPor',
+            'reactivadoPor',
+            'asignaciones.detalles',
+            'asignaciones.devolucion',
+            'asignacionesActivas.detalles',
+        ]);
         $empleado->loadCount(['asignacionesActivas', 'asignaciones']);
 
-        $totalActivos = (int) $empleado->asignaciones_activas_count;
-        $totalDevueltos = max(0, (int) $empleado->asignaciones_count - $totalActivos);
+        $totalActivos = $empleado->total_bienes_activos;
+        $totalDevueltos = $empleado->total_bienes_devueltos;
 
-        $query = $empleado->asignaciones()->with(['mobiliario', 'dispositivo', 'devolucion']);
+        $query = $empleado->asignaciones()->with([
+            'mobiliario',
+            'dispositivo',
+            'devolucion',
+            'devoluciones.detalles',
+            'detalles.mobiliario',
+            'detalles.dispositivo',
+        ]);
 
         if ($request->filled('buscar')) {
             $termino = addcslashes(trim((string) $request->input('buscar')), '%_\\');
@@ -307,15 +323,61 @@ class EmpleadoController extends Controller
                                     ->orWhere('etiqueta', 'like', "%{$termino}%")
                                     ->orWhere('n_serie', 'like', "%{$termino}%");
                             });
+                    })
+                    ->orWhereHas('detalles', function (Builder $det) use ($termino): void {
+                        $det->whereHas('mobiliario', function (Builder $m) use ($termino): void {
+                            $m->where('nombre', 'like', "%{$termino}%")
+                                ->orWhere('etiqueta', 'like', "%{$termino}%");
+                        })->orWhereHas('dispositivo', function (Builder $d) use ($termino): void {
+                            $d->where('nombre', 'like', "%{$termino}%")
+                                ->orWhere('etiqueta', 'like', "%{$termino}%")
+                                ->orWhere('n_serie', 'like', "%{$termino}%");
+                        });
                     });
             });
         }
 
         if ($request->filled('tipo')) {
-            $query->where('tipo', (string) $request->input('tipo'));
+            $tipo = (string) $request->input('tipo');
+            $query->where(function (Builder $q) use ($tipo): void {
+                $q->where('tipo', $tipo)
+                    ->orWhere(function (Builder $sub) use ($tipo): void {
+                        $sub->where('tipo', \App\Models\Asignacion::TIPO_MULTIPLE)
+                            ->whereHas('detalles', fn (Builder $d) => $d->where('tipo', $tipo));
+                    });
+            });
         }
 
-        $hayFiltros = collect($request->only(['buscar', 'tipo']))
+        $estadoFiltro = (string) $request->input('estado', '');
+        if ($estadoFiltro === 'en_poder') {
+            $query->where(function (Builder $q): void {
+                $q->where(function (Builder $u): void {
+                    $u->where('tipo', '!=', \App\Models\Asignacion::TIPO_MULTIPLE)
+                        ->whereDoesntHave('devolucion');
+                })->orWhere(function (Builder $m): void {
+                    $m->where('tipo', \App\Models\Asignacion::TIPO_MULTIPLE)
+                        ->whereHas('detalles', fn (Builder $d) => $d->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA))
+                        ->whereDoesntHave('detalles', fn (Builder $d) => $d->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_DEVUELTO));
+                });
+            });
+        } elseif ($estadoFiltro === 'parcial') {
+            $query->where('tipo', \App\Models\Asignacion::TIPO_MULTIPLE)
+                ->whereHas('detalles', fn (Builder $d) => $d->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA))
+                ->whereHas('detalles', fn (Builder $d) => $d->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_DEVUELTO));
+        } elseif ($estadoFiltro === 'devuelto') {
+            $query->where(function (Builder $q): void {
+                $q->where(function (Builder $u): void {
+                    $u->where('tipo', '!=', \App\Models\Asignacion::TIPO_MULTIPLE)
+                        ->whereHas('devolucion');
+                })->orWhere(function (Builder $m): void {
+                    $m->where('tipo', \App\Models\Asignacion::TIPO_MULTIPLE)
+                        ->whereDoesntHave('detalles', fn (Builder $d) => $d->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA))
+                        ->whereHas('detalles', fn (Builder $d) => $d->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_DEVUELTO));
+                });
+            });
+        }
+
+        $hayFiltros = collect($request->only(['buscar', 'tipo', 'estado']))
             ->filter(fn ($valor): bool => filled($valor))
             ->isNotEmpty();
 

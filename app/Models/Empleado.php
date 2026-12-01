@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -73,7 +74,15 @@ class Empleado extends Model
 
     public function asignacionesActivas(): HasMany
     {
-        return $this->asignaciones()->whereDoesntHave('devolucion');
+        return $this->asignaciones()->where(function (Builder $q): void {
+            $q->where(function (Builder $unitaria): void {
+                $unitaria->where('tipo', '!=', Asignacion::TIPO_MULTIPLE)
+                    ->whereDoesntHave('devolucion');
+            })->orWhere(function (Builder $multiple): void {
+                $multiple->where('tipo', Asignacion::TIPO_MULTIPLE)
+                    ->whereHas('detalles', fn (Builder $d) => $d->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA));
+            });
+        });
     }
 
     public function tieneAsignacionesActivas(): bool
@@ -83,6 +92,60 @@ class Empleado extends Model
         }
 
         return $this->asignacionesActivas()->exists();
+    }
+
+    /**
+     * Cantidad real de bienes (dispositivos + mobiliario) en custodia activa del colaborador.
+     * Suma los subdetalles en custodia de actas múltiples más las actas unitarias activas.
+     */
+    public function getTotalBienesActivosAttribute(): int
+    {
+        $activas = $this->relationLoaded('asignacionesActivas')
+            ? $this->asignacionesActivas
+            : $this->asignacionesActivas()->with('detalles')->get();
+
+        $total = 0;
+        foreach ($activas as $asig) {
+            if ($asig->esMultiple()) {
+                $detalles = $asig->relationLoaded('detalles')
+                    ? $asig->detalles
+                    : $asig->detalles()->get();
+                $total += $detalles->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA)->count();
+            } else {
+                $total += 1;
+            }
+        }
+
+        return $total;
+    }
+
+    /**
+     * Cantidad real de bienes que el colaborador ya devolvió formalmente.
+     */
+    public function getTotalBienesDevueltosAttribute(): int
+    {
+        $todas = $this->relationLoaded('asignaciones')
+            ? $this->asignaciones
+            : $this->asignaciones()->with(['detalles', 'devolucion'])->get();
+
+        $total = 0;
+        foreach ($todas as $asig) {
+            if ($asig->esMultiple()) {
+                $detalles = $asig->relationLoaded('detalles')
+                    ? $asig->detalles
+                    : $asig->detalles()->get();
+                $total += $detalles->where('estado_custodia', AsignacionDetalle::CUSTODIA_DEVUELTO)->count();
+            } else {
+                $tieneDevolucion = $asig->relationLoaded('devolucion')
+                    ? $asig->devolucion !== null
+                    : $asig->devolucion()->exists();
+                if ($tieneDevolucion) {
+                    $total += 1;
+                }
+            }
+        }
+
+        return $total;
     }
 
     public function tieneHistorialAsignaciones(): bool
