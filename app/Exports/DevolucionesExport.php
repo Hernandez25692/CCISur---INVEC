@@ -35,23 +35,35 @@ class DevolucionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
         if ($estadoActa === 'anuladas' || $this->request->boolean('bajas_solamente')) {
             $query = Devolucion::onlyTrashed()->with([
                 'anuladoPor',
+                'detalles.dispositivo',
+                'detalles.mobiliario',
                 'asignacion.empleado',
                 'asignacion.mobiliario',
                 'asignacion.dispositivo',
+                'asignacion.detalles.dispositivo',
+                'asignacion.detalles.mobiliario',
             ]);
         } elseif ($estadoActa === 'todas') {
             $query = Devolucion::withTrashed()->with([
                 'anuladoPor',
+                'detalles.dispositivo',
+                'detalles.mobiliario',
                 'asignacion.empleado',
                 'asignacion.mobiliario',
                 'asignacion.dispositivo',
+                'asignacion.detalles.dispositivo',
+                'asignacion.detalles.mobiliario',
             ]);
         } else {
             $query = Devolucion::query()->with([
                 'anuladoPor',
+                'detalles.dispositivo',
+                'detalles.mobiliario',
                 'asignacion.empleado',
                 'asignacion.mobiliario',
                 'asignacion.dispositivo',
+                'asignacion.detalles.dispositivo',
+                'asignacion.detalles.mobiliario',
             ]);
         }
 
@@ -95,7 +107,8 @@ class DevolucionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
                     }
 
                     if ($idBien !== null) {
-                        $sub->orWhere('id_referencia', $idBien);
+                        $sub->orWhere('id_referencia', $idBien)
+                            ->orWhereHas('detalles', fn (Builder $d) => $d->where('dispositivo_id', $idBien)->orWhere('mobiliario_id', $idBien));
                     }
 
                     $sub->orWhereHas('empleado', function (Builder $emp) use ($busquedaEscapada, $busquedaIdentidad): void {
@@ -119,7 +132,35 @@ class DevolucionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
                                 ->orWhere('marca', 'like', "%{$busquedaEscapada}%")
                                 ->orWhere('modelo', 'like', "%{$busquedaEscapada}%")
                                 ->orWhere('n_serie', 'like', "%{$busquedaEscapada}%");
+                        })
+                        ->orWhereHas('detalles', function (Builder $dSub) use ($busquedaEscapada): void {
+                            $dSub->whereHas('mobiliario', function (Builder $mob) use ($busquedaEscapada): void {
+                                $mob->where('etiqueta', 'like', "%{$busquedaEscapada}%")
+                                    ->orWhere('nombre', 'like', "%{$busquedaEscapada}%")
+                                    ->orWhere('tipo', 'like', "%{$busquedaEscapada}%");
+                            })->orWhereHas('dispositivo', function (Builder $disp) use ($busquedaEscapada): void {
+                                $disp->where('etiqueta', 'like', "%{$busquedaEscapada}%")
+                                    ->orWhere('nombre', 'like', "%{$busquedaEscapada}%")
+                                    ->orWhere('tipo', 'like', "%{$busquedaEscapada}%")
+                                    ->orWhere('marca', 'like', "%{$busquedaEscapada}%")
+                                    ->orWhere('modelo', 'like', "%{$busquedaEscapada}%")
+                                    ->orWhere('n_serie', 'like', "%{$busquedaEscapada}%");
+                            });
                         });
+                })
+                ->orWhereHas('detalles', function (Builder $devDet) use ($busquedaEscapada): void {
+                    $devDet->whereHas('mobiliario', function (Builder $mob) use ($busquedaEscapada): void {
+                        $mob->where('etiqueta', 'like', "%{$busquedaEscapada}%")
+                            ->orWhere('nombre', 'like', "%{$busquedaEscapada}%")
+                            ->orWhere('tipo', 'like', "%{$busquedaEscapada}%");
+                    })->orWhereHas('dispositivo', function (Builder $disp) use ($busquedaEscapada): void {
+                        $disp->where('etiqueta', 'like', "%{$busquedaEscapada}%")
+                            ->orWhere('nombre', 'like', "%{$busquedaEscapada}%")
+                            ->orWhere('tipo', 'like', "%{$busquedaEscapada}%")
+                            ->orWhere('marca', 'like', "%{$busquedaEscapada}%")
+                            ->orWhere('modelo', 'like', "%{$busquedaEscapada}%")
+                            ->orWhere('n_serie', 'like', "%{$busquedaEscapada}%");
+                    });
                 });
             });
         }
@@ -171,12 +212,14 @@ class DevolucionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
     {
         return [
             'Correlativo Acta',
+            'Modalidad del Acta',
             'Estado del Acta',
             'Fecha de Devolución',
             'Custodio Saliente / Área',
             'Tipo de Bien',
             'Bien Devuelto',
             'Etiqueta / Placa',
+            'Número de Serie',
             'Estado al Recibir',
             'Estado Previo a Devolución',
             'Recibido Por',
@@ -194,29 +237,91 @@ class DevolucionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
     {
         $correlativo = 'DEV-INV-'.($devolucion->fecha_devolucion ? $devolucion->fecha_devolucion->format('Y') : date('Y')).'-'.str_pad((string) $devolucion->id, 4, '0', STR_PAD_LEFT);
         $asig = $devolucion->asignacion;
+
         $custodio = $asig?->es_area_comun
             ? 'Área Común: '.$asig->area
-            : ($asig?->empleado?->nombre_completo ?? 'N/A');
+            : ($asig?->empleado?->nombre_completo ?? 'Sin custodio previo');
 
         $estadoTexto = $devolucion->trashed()
             ? 'Anulada (Dada de Baja)'
             : 'Vigente (Finiquitada)';
 
+        $fechaAnulacion = $devolucion->trashed()
+            ? ($devolucion->deleted_at?->format('d/m/Y H:i') ?? 'Sin fecha')
+            : 'No aplica (Acta vigente)';
+        $anuladoPor = $devolucion->trashed()
+            ? ($devolucion->anuladoPor?->name ?? 'Usuario no disponible')
+            : 'No aplica (Acta vigente)';
+        $motivoAnulacion = $devolucion->trashed()
+            ? ($devolucion->motivo_anulacion ?? 'Sin motivo registrado')
+            : 'No aplica (Acta vigente)';
+
+        $tipoFiltro = $this->request->input('tipo');
+
+        if ($devolucion->detalles->isNotEmpty()) {
+            $rows = [];
+            $totalBienes = $devolucion->detalles->count();
+            $modalidad = $totalBienes > 1 ? "Múltiple ({$totalBienes} bienes)" : 'Individual';
+
+            foreach ($devolucion->detalles as $detalle) {
+                if ($tipoFiltro && in_array($tipoFiltro, [Asignacion::TIPO_DISPOSITIVO, Asignacion::TIPO_MOBILIARIO], true) && $detalle->tipo !== $tipoFiltro) {
+                    continue;
+                }
+
+                $bien = $detalle->bien;
+                $tipoBien = $detalle->tipo === 'dispositivo' ? 'Dispositivo' : 'Mobiliario';
+                $serie = ($detalle->tipo === 'dispositivo' && ! empty($bien?->n_serie))
+                    ? $bien->n_serie
+                    : ($detalle->tipo === 'dispositivo' ? 'Sin número de serie' : 'No aplica (Mobiliario)');
+
+                $rows[] = [
+                    $correlativo,
+                    $modalidad,
+                    $estadoTexto,
+                    $devolucion->fecha_devolucion?->format('d/m/Y') ?? 'Sin fecha',
+                    $custodio,
+                    $tipoBien,
+                    $bien?->nombre ?: 'Sin bien especificado',
+                    $bien?->etiqueta ?: 'Sin placa registrada',
+                    $serie,
+                    $detalle->estado_devuelto ?: $devolucion->estado_devuelto,
+                    $detalle->estado_anterior ?: ($devolucion->estado_anterior ?? 'Sin registro previo'),
+                    $devolucion->recibido_por ?: 'Control de Bienes CCISUR',
+                    $detalle->observaciones ?: ($devolucion->observaciones ?: 'Sin observaciones'),
+                    $fechaAnulacion,
+                    $anuladoPor,
+                    $motivoAnulacion,
+                ];
+            }
+
+            return $rows;
+        }
+
+        $item = $asig?->tipo === Asignacion::TIPO_MOBILIARIO
+            ? $asig->mobiliario
+            : $asig?->dispositivo;
+        $tipoBien = $asig?->tipo === Asignacion::TIPO_MOBILIARIO ? 'Mobiliario' : 'Dispositivo';
+        $serie = ($tipoBien === 'Dispositivo' && ! empty($item?->n_serie))
+            ? $item->n_serie
+            : ($tipoBien === 'Dispositivo' ? 'Sin número de serie' : 'No aplica (Mobiliario)');
+
         return [
             $correlativo,
+            'Individual',
             $estadoTexto,
-            $devolucion->fecha_devolucion?->format('d/m/Y') ?? 'N/A',
+            $devolucion->fecha_devolucion?->format('d/m/Y') ?? 'Sin fecha',
             $custodio,
-            $asig?->tipo === Asignacion::TIPO_MOBILIARIO ? 'Mobiliario' : 'Dispositivo',
-            $asig?->nombre_bien ?? 'N/A',
-            $asig?->etiqueta_bien ?? 'N/A',
+            $tipoBien,
+            $item?->nombre ?: 'Sin bien especificado',
+            $item?->etiqueta ?: 'Sin placa registrada',
+            $serie,
             $devolucion->estado_devuelto,
-            $devolucion->estado_anterior ?? 'N/A',
-            $devolucion->recibido_por,
-            $devolucion->observaciones ?? 'Sin observaciones',
-            $devolucion->deleted_at?->format('d/m/Y H:i') ?? 'N/A',
-            $devolucion->anuladoPor?->name ?? 'N/A',
-            $devolucion->motivo_anulacion ?? 'N/A',
+            $devolucion->estado_anterior ?? 'Sin registro previo',
+            $devolucion->recibido_por ?: 'Control de Bienes CCISUR',
+            $devolucion->observaciones ?: 'Sin observaciones',
+            $fechaAnulacion,
+            $anuladoPor,
+            $motivoAnulacion,
         ];
     }
 

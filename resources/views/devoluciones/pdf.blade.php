@@ -291,37 +291,93 @@
         </table>
     @endif
 
-    <!-- 2. Detalle del Bien Devuelto -->
-    <div class="section-title">2. Detalle del Bien Devuelto</div>
+    <!-- 2. Detalle de los Bienes Devueltos -->
+    <div class="section-title">2. Detalle {{ $devolucion->detalles->count() > 1 ? 'de los Bienes Devueltos' : 'del Bien Devuelto' }}</div>
     <table class="item-table">
         <thead>
             <tr>
-                <th style="width: 18%;">Código / Placa</th>
-                <th style="width: 28%;">Nombre / Descripción</th>
-                <th style="width: 18%;">Tipo / Categoría</th>
-                <th style="width: 14%;">Estado al Recibir</th>
-                <th style="width: 11%;">Sede</th>
-                <th style="width: 11%;">Disponibilidad</th>
+                @if ($devolucion->detalles->count() > 1)
+                    <th style="width: 5%; text-align: center;">#</th>
+                @endif
+                <th style="width: 17%;">Código / Placa</th>
+                <th style="width: 27%;">Nombre / Descripción</th>
+                <th style="width: 13%;">Tipo</th>
+                <th style="width: 15%;">Estado Físico</th>
+                <th style="width: 11%;">Destino</th>
+                <th style="width: 12%;">Sede</th>
             </tr>
         </thead>
         <tbody>
-            <tr>
-                <td><strong>{{ $item->etiqueta ?? 'S/E' }}</strong></td>
-                <td>{{ $item->nombre ?? 'N/A' }}</td>
-                <td>{{ ucfirst($asignacion->tipo) }} {{ isset($item->tipo) ? '('.$item->tipo.')' : '' }}</td>
-                <td>
-                    <strong>{{ $devolucion->estado_devuelto ?? $item->estado ?? 'Buen estado' }}</strong>
-                    @if (! empty($devolucion->estado_anterior))
-                        <br><span style="font-size: 8px; color: #64748b;">(Previo: {{ $devolucion->estado_anterior }})</span>
-                    @endif
-                </td>
-                <td>Sede {{ $item->ubicacion ?? 'Choluteca' }}</td>
-                <td>{{ $item->disponibilidad ?? 'Disponible' }}</td>
-            </tr>
+            @if ($devolucion->detalles->isNotEmpty())
+                @foreach ($devolucion->detalles as $idx => $det)
+                    @php
+                        $b = $det->bien;
+                        $destinoTexto = match ($det->destino) {
+                            'baja' => 'Baja',
+                            'taller' => 'Taller',
+                            default => 'Bodega',
+                        };
+                    @endphp
+                    <tr>
+                        @if ($devolucion->detalles->count() > 1)
+                            <td style="text-align: center; font-weight: bold;">{{ $idx + 1 }}</td>
+                        @endif
+                        <td><strong>{{ $b?->etiqueta ?? 'S/E' }}</strong></td>
+                        <td>
+                            <strong>{{ $b?->nombre ?? 'N/A' }}</strong>
+                            @if ($det->tipo === 'dispositivo' && $b && !empty($b->n_serie))
+                                <br><span style="font-size: 8px; color: #64748b;">S/N: {{ $b->n_serie }}</span>
+                            @endif
+                            @if ($det->tipo === 'dispositivo' && $b && !empty($b->especificaciones_texto))
+                                <div style="font-size: 8px; color: #475569; margin-top: 2px; line-height: 1.25;">
+                                    <span style="font-weight: bold; color: #1e293b;">Esp:</span> {{ $b->especificaciones_texto }}
+                                </div>
+                            @endif
+                        </td>
+                        <td>{{ ucfirst($det->tipo) }}</td>
+                        <td>
+                            <strong>{{ $det->estado_devuelto }}</strong>
+                            @if (! empty($det->estado_anterior))
+                                <br><span style="font-size: 8px; color: #64748b;">(Prev: {{ $det->estado_anterior }})</span>
+                            @endif
+                        </td>
+                        <td><strong>{{ $destinoTexto }}</strong></td>
+                        <td>Sede {{ $b?->ubicacion ?? 'Choluteca' }}</td>
+                    </tr>
+                @endforeach
+            @else
+                <tr>
+                    <td><strong>{{ $item->etiqueta ?? 'S/E' }}</strong></td>
+                    <td>
+                        <strong>{{ $item->nombre ?? 'N/A' }}</strong>
+                        @if ($asignacion->tipo === 'dispositivo' && $item && !empty($item->especificaciones_texto))
+                            <div style="font-size: 8px; color: #475569; margin-top: 2px; line-height: 1.25;">
+                                <span style="font-weight: bold; color: #1e293b;">Esp:</span> {{ $item->especificaciones_texto }}
+                            </div>
+                        @endif
+                    </td>
+                    <td>{{ ucfirst($asignacion->tipo) }} {{ isset($item->tipo) ? '('.$item->tipo.')' : '' }}</td>
+                    <td>
+                        <strong>{{ $devolucion->estado_devuelto ?? $item->estado ?? 'Buen estado' }}</strong>
+                        @if (! empty($devolucion->estado_anterior))
+                            <br><span style="font-size: 8px; color: #64748b;">(Previo: {{ $devolucion->estado_anterior }})</span>
+                        @endif
+                    </td>
+                    <td>Bodega</td>
+                    <td>Sede {{ $item->ubicacion ?? 'Choluteca' }}</td>
+                </tr>
+            @endif
         </tbody>
     </table>
 
-    @if ($asignacion->tipo === 'dispositivo' && $item)
+    @if ($asignacion && $asignacion->totalEnCustodia() > 0)
+    <div style="background-color: #fefce8; border: 1px solid #fef08a; border-left: 3px solid #ca8a04; border-radius: 3px; padding: 4px 7px; margin-top: -3px; margin-bottom: 6px; font-size: 8.5px; line-height: 1.3;">
+        <strong style="color: #854d0e; text-transform: uppercase;">Constancia de Devolución Parcial:</strong>
+        <span style="color: #713f12;">Esta acta ampara formalmente la restitución de {{ $devolucion->detalles->count() > 0 ? $devolucion->detalles->count() : 1 }} bien(es). El colaborador / espacio institucional mantiene en custodia activa {{ $asignacion->totalEnCustodia() }} bien(es) amparados en el acta original ACT-INV-{{ $asignacion->fecha_entrega ? $asignacion->fecha_entrega->format('Y') : date('Y') }}-{{ str_pad($asignacion->id, 4, '0', STR_PAD_LEFT) }}.</span>
+    </div>
+    @endif
+
+    @if ($devolucion->detalles->count() <= 1 && $item && ($asignacion->tipo === 'dispositivo' || ($item instanceof \App\Models\Dispositivo)))
     <table class="info-table" style="margin-top: -5px;">
         <tr>
             <th style="width: 16%;">Marca:</th>

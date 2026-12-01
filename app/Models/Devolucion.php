@@ -42,6 +42,32 @@ class Devolucion extends Model
         return $this->belongsTo(Asignacion::class)->withTrashed();
     }
 
+    public function detalles(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DevolucionDetalle::class, 'devolucion_id');
+    }
+
+    public function totalBienesDevueltos(): int
+    {
+        return $this->relationLoaded('detalles')
+            ? $this->detalles->count()
+            : $this->detalles()->count();
+    }
+
+    public function tieneIngresoTaller(): bool
+    {
+        return $this->relationLoaded('detalles')
+            ? $this->detalles->contains('destino', DevolucionDetalle::DESTINO_TALLER)
+            : $this->detalles()->where('destino', DevolucionDetalle::DESTINO_TALLER)->exists();
+    }
+
+    public function tieneBaja(): bool
+    {
+        return $this->relationLoaded('detalles')
+            ? $this->detalles->contains('destino', DevolucionDetalle::DESTINO_BAJA)
+            : $this->detalles()->where('destino', DevolucionDetalle::DESTINO_BAJA)->exists();
+    }
+
     public function anuladoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'anulado_por_user_id');
@@ -110,24 +136,29 @@ class Devolucion extends Model
         return null;
     }
 
-    public const DIAS_LIMITE_REACTIVACION_ADMIN = 10;
+    public const DIAS_HABILES_REACTIVACION_ADMIN = 1;
+
+    public const DIAS_HABILES_REACTIVACION_SUPERADMIN = 3;
 
     /**
-     * Calcula la fecha límite para reactivar esta devolución anulada (10 días desde su anulación para Administradores).
-     * El Superadministrador no tiene fecha límite (retorna null).
+     * Calcula la fecha y hora límite para reactivar esta devolución anulada según el rol del usuario.
+     * - Administrador: 1 día hábil desde su anulación (deleted_at).
+     * - Superadministrador: 3 días hábiles desde su anulación (deleted_at).
      */
     public function fechaLimiteReactivacion(?User $user = null): ?\Carbon\Carbon
     {
         $user = $user ?? auth()->user();
-        if (! $user || $user->esSuperAdmin() || ! $this->deleted_at) {
+        if (! $user || ! $this->deleted_at) {
             return null;
         }
 
-        return $this->deleted_at->copy()->addDays(self::DIAS_LIMITE_REACTIVACION_ADMIN)->endOfDay();
+        $diasHabiles = $user->esSuperAdmin() ? self::DIAS_HABILES_REACTIVACION_SUPERADMIN : self::DIAS_HABILES_REACTIVACION_ADMIN;
+
+        return $this->deleted_at->copy()->addWeekdays($diasHabiles);
     }
 
     /**
-     * Retorna los días calendario restantes para reactivar (null para Superadministrador).
+     * Retorna los días hábiles/calendario restantes para reactivar (null si no aplica o no hay límite).
      */
     public function diasRestantesReactivacion(?User $user = null): ?int
     {
@@ -140,7 +171,7 @@ class Devolucion extends Model
     }
 
     /**
-     * Determina si el acta anulada aún puede ser reactivada por el usuario dado.
+     * Determina si el acta anulada aún puede ser reactivada por el usuario dado dentro de los plazos normativos.
      */
     public function puedeSerReactivadaPor(?User $user = null): bool
     {
@@ -149,31 +180,39 @@ class Devolucion extends Model
             return false;
         }
 
-        if ($user->esSuperAdmin()) {
-            return true;
-        }
-
         $limite = $this->fechaLimiteReactivacion($user);
         if (! $limite) {
-            return true;
+            return false;
         }
 
         return now()->lessThanOrEqualTo($limite);
     }
 
     /**
-     * Determina si para este usuario ya venció el plazo estándar de 10 días para reactivar.
+     * Determina si para este usuario ya venció el plazo normativo para reactivar.
      */
     public function plazoReactivacionExpirado(?User $user = null): bool
     {
         $user = $user ?? auth()->user();
-        if (! $user || $user->esSuperAdmin() || ! $this->deleted_at) {
+        if (! $user || ! $this->deleted_at) {
             return false;
         }
 
         $limite = $this->fechaLimiteReactivacion($user);
 
         return $limite ? now()->greaterThan($limite) : false;
+    }
+
+    /**
+     * Determina si ya venció el plazo regular de 1 día hábil para Administradores.
+     */
+    public function plazoReactivacionAdminExpirado(): bool
+    {
+        if (! $this->deleted_at) {
+            return false;
+        }
+
+        return now()->greaterThan($this->deleted_at->copy()->addWeekdays(self::DIAS_HABILES_REACTIVACION_ADMIN));
     }
 
     public const CODIGO_BLOQUEO_PLAZO_VENCIDO = 'plazo_vencido';
@@ -258,9 +297,11 @@ class Devolucion extends Model
         }
 
         if (! $this->puedeSerReactivadaPor($user)) {
-            $fechaAnulacion = $this->deleted_at?->format('d/m/Y') ?? 'fecha previa';
+            $limite = $this->fechaLimiteReactivacion($user);
+            $plazo = $user->esSuperAdmin() ? '3 días hábiles (Superadministrador)' : '1 día hábil (Administrador)';
+            $limiteTexto = $limite ? $limite->format('d/m/Y H:i') : 'fecha límite';
             $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_PLAZO_VENCIDO;
-            $this->motivo_no_reactivable_temp = "El plazo estándar de 10 días para que un Administrador reactive esta devolución ha expirado (anulada el {$fechaAnulacion}). Requiere autorización exclusiva de un Superadministrador.";
+            $this->motivo_no_reactivable_temp = "El plazo para reactivar esta devolución ha expirado ({$plazo}, venció el {$limiteTexto}).";
 
             return;
         }
@@ -290,6 +331,79 @@ class Devolucion extends Model
         if ($devolucionActiva) {
             $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_ACTA_ACTIVA;
             $this->motivo_no_reactivable_temp = 'No se puede reactivar: esta asignación ya cuenta con otra acta de devolución activa en el sistema.';
+
+            return;
+        }
+
+        if ($this->detalles()->exists() || $asignacion->esMultiple()) {
+            $detalles = $this->relationLoaded('detalles')
+                ? $this->detalles
+                : $this->detalles()->with(['dispositivo' => fn ($q) => $q->withTrashed(), 'mobiliario' => fn ($q) => $q->withTrashed()])->get();
+
+            if ($detalles->isEmpty()) {
+                $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_NO_PERMITIDO;
+                $this->motivo_no_reactivable_temp = 'No se puede reactivar: el acta de devolución no contiene bienes registrados.';
+
+                return;
+            }
+
+            foreach ($detalles as $det) {
+                $itemDet = $det->bien;
+
+                if (! $itemDet) {
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_NO_PERMITIDO;
+                    $this->motivo_no_reactivable_temp = 'No se puede reactivar: uno de los bienes asociados ya no existe en el inventario.';
+
+                    return;
+                }
+
+                if ($itemDet->trashed() && $det->destino !== \App\Models\DevolucionDetalle::DESTINO_BAJA) {
+                    $etiqueta = $itemDet->etiqueta ?? 'Sin etiqueta';
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_BIEN_BAJA;
+                    $this->motivo_no_reactivable_temp = "No se puede reactivar: el bien ({$etiqueta}) se encuentra en el archivo de bajas.";
+
+                    return;
+                }
+
+                if ($itemDet->estaEnMantenimiento() && $det->destino !== \App\Models\DevolucionDetalle::DESTINO_TALLER) {
+                    $etiqueta = $itemDet->etiqueta ?? 'Sin etiqueta';
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_EN_TALLER;
+                    $this->motivo_no_reactivable_temp = "No se puede reactivar: el bien ({$etiqueta}) se encuentra actualmente en taller o mantenimiento activo.";
+
+                    return;
+                }
+
+                $tieneOtraAsignacion = $det->tipo === Asignacion::TIPO_MOBILIARIO
+                    ? Asignacion::where(function ($q) use ($det) {
+                        $q->where(function ($sub) use ($det) {
+                            $sub->where('tipo', Asignacion::TIPO_MOBILIARIO)
+                                ->where('id_referencia', $det->mobiliario_id);
+                        })->orWhere(function ($sub) use ($det) {
+                            $sub->where('tipo', Asignacion::TIPO_MULTIPLE)
+                                ->whereHas('detalles', fn ($d) => $d->where('tipo', Asignacion::TIPO_MOBILIARIO)->where('mobiliario_id', $det->mobiliario_id)->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA));
+                        });
+                    })->where('id', '!=', $asignacion->id)->whereDoesntHave('devolucion')->exists()
+                    : Asignacion::where(function ($q) use ($det) {
+                        $q->where(function ($sub) use ($det) {
+                            $sub->where('tipo', Asignacion::TIPO_DISPOSITIVO)
+                                ->where('id_referencia', $det->dispositivo_id);
+                        })->orWhere(function ($sub) use ($det) {
+                            $sub->where('tipo', Asignacion::TIPO_MULTIPLE)
+                                ->whereHas('detalles', fn ($d) => $d->where('tipo', Asignacion::TIPO_DISPOSITIVO)->where('dispositivo_id', $det->dispositivo_id)->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA));
+                        });
+                    })->where('id', '!=', $asignacion->id)->whereDoesntHave('devolucion')->exists();
+
+                if ($tieneOtraAsignacion) {
+                    $etiqueta = $itemDet->etiqueta ?? 'Sin etiqueta';
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_REASIGNADO;
+                    $this->motivo_no_reactivable_temp = "No se puede reactivar la devolución: el bien ({$etiqueta}) cuenta actualmente con otra asignación activa en el inventario.";
+
+                    return;
+                }
+            }
+
+            $this->codigo_no_reactivable_temp = '';
+            $this->motivo_no_reactivable_temp = '';
 
             return;
         }
