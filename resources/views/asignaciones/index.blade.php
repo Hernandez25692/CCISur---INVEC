@@ -1,5 +1,16 @@
 <x-app-layout>
-    <div class="py-4 space-y-6">
+    @php
+        $conteoFiltrosActivos = 0;
+        if (request()->filled('buscar')) $conteoFiltrosActivos++;
+        if (request()->filled('tipo')) $conteoFiltrosActivos++;
+        if (request()->filled('sede')) $conteoFiltrosActivos++;
+        if (request('estado_acta', 'activas') !== 'activas') $conteoFiltrosActivos++;
+        if (request()->filled('fecha_inicio')) $conteoFiltrosActivos++;
+        if (request()->filled('fecha_fin')) $conteoFiltrosActivos++;
+        $hayFiltros = $conteoFiltrosActivos > 0;
+    @endphp
+
+    <div class="py-4 space-y-6" x-data="{ mostrarFiltros: @js((bool) $hayFiltros) }">
         <!-- Encabezado -->
         <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
             <div>
@@ -7,6 +18,19 @@
                 <p class="mt-1 text-sm text-gray-500">Control de bienes institucionales actualmente en uso y custodia</p>
             </div>
             <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 sm:gap-2.5 shrink-0 pb-1 xl:pb-0">
+                <!-- Botón Toggle Filtros -->
+                <button type="button" @click="mostrarFiltros = !mostrarFiltros"
+                    class="inline-flex items-center justify-center gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-lg border border-gray-300 bg-white text-gray-700 text-xs sm:text-sm font-semibold shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-gold transition cursor-pointer whitespace-nowrap shrink-0">
+                    <i class="fas fa-filter text-brand-gold"></i>
+                    <span>Filtros</span>
+                    @if ($conteoFiltrosActivos > 0)
+                        <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-brand-navy text-white font-bold leading-none">
+                            {{ $conteoFiltrosActivos }}
+                        </span>
+                    @endif
+                    <i class="fas fa-chevron-down text-[10px] text-gray-400 transition-transform duration-200" :class="mostrarFiltros ? 'rotate-180' : ''"></i>
+                </button>
+
                 <button type="button"
                     onclick="const f = document.getElementById('filtroAsignacionesForm'); if (f) { const oldAction = f.action; f.action = '{{ route('asignaciones.exportar') }}'; f.submit(); f.action = oldAction; } else { window.location.href = '{{ route('asignaciones.exportar', request()->query()) }}'; }"
                     class="inline-flex items-center justify-center gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-lg bg-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 transition cursor-pointer whitespace-nowrap shrink-0"
@@ -110,31 +134,36 @@
             </div>
         </div>
 
-        @php
-            $hayFiltros = request()->anyFilled(['buscar', 'tipo', 'sede', 'fecha_inicio', 'fecha_fin']) || (request('estado_acta', 'activas') !== 'activas');
-        @endphp
-
-        {{-- Formulario de búsqueda y filtros (colapsable en móvil) --}}
-        <div x-data="{ mostrarFiltros: @js((bool) $hayFiltros) }"
+        {{-- Panel de Filtros (Colapsable) --}}
+        <div x-show="mostrarFiltros" x-cloak
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 -translate-y-2"
+            x-transition:enter-end="opacity-100 translate-y-0"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100 translate-y-0"
+            x-transition:leave-end="opacity-0 -translate-y-2"
             class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-            <button type="button" @click="mostrarFiltros = !mostrarFiltros"
-                :aria-expanded="mostrarFiltros.toString()"
-                class="sm:hidden w-full flex items-center justify-between px-4 py-3 text-sm font-semibold text-brand-navy bg-gray-50/70 hover:bg-gray-100/70 transition">
-                <span class="inline-flex items-center gap-2">
-                    <i class="fas fa-sliders-h text-brand-gold text-xs" aria-hidden="true"></i>
-                    Filtros de búsqueda
-                    @if ($hayFiltros)
-                        <span class="px-2 py-0.5 text-[11px] rounded-full bg-brand-gold text-brand-navy font-bold">Activos</span>
+
+            <div class="px-4 sm:px-5 pt-4 pb-2.5 flex items-center justify-between border-b border-gray-100">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-brand-navy uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fas fa-filter text-brand-gold"></i> Filtros de Búsqueda
+                    </span>
+                    @if ($conteoFiltrosActivos > 0)
+                        <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                            {{ $conteoFiltrosActivos }} {{ $conteoFiltrosActivos === 1 ? 'activo' : 'activos' }}
+                        </span>
                     @endif
-                </span>
-                <i class="fas fa-chevron-down text-xs text-gray-500 transition-transform duration-200"
-                    :class="{ 'rotate-180': mostrarFiltros }" aria-hidden="true"></i>
-            </button>
+                </div>
+                <button type="button" @click="mostrarFiltros = false"
+                    class="text-gray-400 hover:text-gray-600 text-xs flex items-center gap-1 transition cursor-pointer">
+                    <i class="fas fa-times"></i> Ocultar
+                </button>
+            </div>
 
             <form id="filtroAsignacionesForm" method="GET" action="{{ route('asignaciones.index') }}"
                 x-data="{ fechaInicio: '{{ request('fecha_inicio') }}', fechaFin: '{{ request('fecha_fin') }}' }"
-                :class="{ 'block': mostrarFiltros, 'hidden': !mostrarFiltros }"
-                class="{{ $hayFiltros ? 'block' : 'hidden' }} sm:block p-4 sm:p-5 space-y-3">
+                class="p-4 sm:p-5 space-y-3">
                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
                     {{-- Buscador general --}}
                     <div>
@@ -244,22 +273,37 @@
             {{-- Vista de Tabla para Escritorio y Tablet (md+) --}}
             <div class="hidden md:block overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200 text-left text-xs">
-                    <thead class="bg-gray-50 text-gray-700 font-semibold uppercase tracking-wider">
+                    <thead class="bg-gray-50 text-gray-700 font-semibold uppercase tracking-wider text-[11px]">
                         <tr>
-                            <th scope="col" class="px-4 py-3.5 text-center w-12">#</th>
-                            <th scope="col" class="px-4 py-3.5">Destinatario</th>
-                            <th scope="col" class="px-4 py-3.5">Tipo</th>
-                            <th scope="col" class="px-4 py-3.5">Bien Asignado</th>
-                            <th scope="col" class="px-4 py-3.5">Etiqueta</th>
-                            <th scope="col" class="px-4 py-3.5">Área / Ubicación</th>
-                            <th scope="col" class="px-4 py-3.5">Fecha Entrega</th>
-                            <th scope="col" class="px-4 py-3.5 text-center">Acciones</th>
+                            <th scope="col" class="px-3 py-3 text-center w-10">#</th>
+                            <th scope="col" class="px-3 py-3">Destinatario</th>
+                            <th scope="col" class="px-3 py-3">Tipo</th>
+                            <th scope="col" class="px-3 py-3">Bien(es) y Placas</th>
+                            <th scope="col" class="px-3 py-3">Área / Ubicación</th>
+                            <th scope="col" class="px-3 py-3 text-center whitespace-nowrap">Fecha Entrega</th>
+                            <th scope="col" class="px-3 py-3 text-center whitespace-nowrap">Acciones</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 bg-white">
                         @forelse ($asignaciones as $item)
                             @php
                                 $referencia = $item->tipo === 'mobiliario' ? $item->mobiliario : $item->dispositivo;
+                                $tipoFiltro = request('tipo');
+                                $esActivas = ($estadoActa ?? 'activas') === 'activas' && ! $item->trashed();
+
+                                // Cuando se consultan 'activas', se consideran solo los bienes en custodia vigente
+                                $detallesBase = ($item->esMultiple() && $esActivas)
+                                    ? $item->detalles->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA)
+                                    : $item->detalles;
+
+                                $detallesFiltrados = ($item->esMultiple() && in_array($tipoFiltro, ['dispositivo', 'mobiliario']))
+                                    ? $detallesBase->where('tipo', $tipoFiltro)
+                                    : $detallesBase;
+
+                                $conteoBienes = $detallesFiltrados->count();
+                                $totalDevueltos = $item->totalDevueltos();
+                                $devueltosDeEsteTipo = $item->detalles->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_DEVUELTO)
+                                    ->when($tipoFiltro, fn ($c) => $c->where('tipo', $tipoFiltro));
                             @endphp
                             <tr class="hover:bg-brand-navy-50/30 transition">
                                 {{-- ID --}}
@@ -301,7 +345,19 @@
 
                                 {{-- Tipo --}}
                                 <td class="px-4 py-3 whitespace-nowrap">
-                                    @if ($item->tipo === 'dispositivo')
+                                    @if ($item->esMultiple())
+                                        @if ($tipoFiltro && $conteoBienes === 1)
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium {{ $tipoFiltro === 'dispositivo' ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20' : 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20' }}">
+                                                <i class="fas {{ $tipoFiltro === 'dispositivo' ? 'fa-laptop' : 'fa-chair' }} text-[10px]" aria-hidden="true"></i>
+                                                {{ ucfirst($tipoFiltro) }}
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/20">
+                                                <i class="fas fa-boxes-stacked text-[10px]" aria-hidden="true"></i>
+                                                Múltiple ({{ $conteoBienes }})
+                                            </span>
+                                        @endif
+                                    @elseif ($item->tipo === 'dispositivo')
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
                                             <i class="fas fa-laptop text-[10px]" aria-hidden="true"></i>
                                             Dispositivo
@@ -314,33 +370,88 @@
                                     @endif
                                 </td>
 
-                                {{-- Elemento --}}
-                                <td class="px-4 py-3">
-                                    <div class="font-medium text-gray-900">{{ $referencia->nombre ?? 'N/A' }}</div>
-                                    @if ($item->tipo === 'dispositivo' && !empty($referencia?->n_serie))
-                                        <div class="text-[11px] text-gray-500 font-mono">S/N: {{ $referencia->n_serie }}</div>
+                                {{-- Bien(es) y Placas --}}
+                                <td class="px-3 py-3">
+                                    @if ($item->esMultiple())
+                                        <div x-data="{ abierto: false }" class="space-y-1.5">
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span class="font-bold text-gray-900">
+                                                    {{ $conteoBienes }} {{ $tipoFiltro ? ($tipoFiltro === 'dispositivo' ? ($conteoBienes === 1 ? 'dispositivo' : 'dispositivos') : ($conteoBienes === 1 ? 'mobiliario' : 'mobiliarios')) : ($conteoBienes === 1 ? 'bien' : 'bienes') }} en custodia
+                                                </span>
+                                                @if ($totalDevueltos > 0 && !$tipoFiltro)
+                                                    <span class="text-[10px] text-gray-400 font-medium">({{ $totalDevueltos }} devuelto{{ $totalDevueltos > 1 ? 's' : '' }})</span>
+                                                @endif
+                                                <button type="button" @click="abierto = !abierto"
+                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition shadow-2xs cursor-pointer select-none">
+                                                    <i class="fas fa-tags text-[10px] text-purple-600" aria-hidden="true"></i>
+                                                    <span>{{ $conteoBienes }} {{ $conteoBienes === 1 ? 'etiqueta' : 'etiquetas' }}</span>
+                                                    <i class="fas fa-chevron-down text-[8px] text-purple-500 transition-transform duration-200"
+                                                        :class="abierto ? 'rotate-180' : ''" aria-hidden="true"></i>
+                                                </button>
+                                            </div>
+
+                                            <div x-show="abierto" x-cloak
+                                                class="mt-2 p-2 bg-purple-50/60 rounded-xl border border-purple-200 space-y-1.5 shadow-xs max-w-sm">
+                                                @foreach ($detallesFiltrados as $det)
+                                                    @if ($det->bien?->etiqueta)
+                                                        <div class="p-1.5 bg-white rounded-lg border border-purple-100 shadow-2xs">
+                                                            <div class="flex items-center justify-between gap-1 mb-1">
+                                                                <span class="font-mono text-[10px] font-bold text-brand-navy bg-gray-50 px-1.5 py-0.5 rounded border border-gray-200">
+                                                                    {{ $det->bien->etiqueta }}
+                                                                </span>
+                                                                <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded {{ $det->tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-amber-50 text-amber-700 border border-amber-200' }}">
+                                                                    {{ ucfirst($det->tipo) }}
+                                                                </span>
+                                                            </div>
+                                                            <div class="text-[11px] font-medium text-gray-800 leading-snug">
+                                                                {{ $det->bien->nombre }}
+                                                            </div>
+                                                        </div>
+                                                    @endif
+                                                @endforeach
+                                                @if ($devueltosDeEsteTipo->isNotEmpty())
+                                                    <div class="pt-1.5 border-t border-purple-200/60 mt-1">
+                                                        <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Devuelto(s) de esta acta:</p>
+                                                        @foreach ($devueltosDeEsteTipo as $detDev)
+                                                            <div class="p-1 bg-gray-50 rounded border border-gray-200 text-[10px] text-gray-500 flex items-center justify-between gap-1">
+                                                                <span class="font-mono text-[9px] line-through text-gray-400">{{ $detDev->bien?->etiqueta ?? 'Sin placa' }}</span>
+                                                                <span class="truncate line-through text-gray-400">{{ $detDev->bien?->nombre }}</span>
+                                                                <span class="px-1 py-0.2 bg-amber-50 text-amber-700 text-[8px] font-bold rounded">Devuelto</span>
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    @else
+                                        <div>
+                                            <div class="font-medium text-gray-900 leading-snug">{{ $referencia->nombre ?? 'N/A' }}</div>
+                                            <div class="flex items-center flex-wrap gap-1.5 mt-1">
+                                                @if (!empty($referencia?->etiqueta))
+                                                    <span class="font-mono text-[10px] font-bold text-brand-navy bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                                        {{ $referencia->etiqueta }}
+                                                    </span>
+                                                @endif
+                                                @if ($item->tipo === 'dispositivo' && !empty($referencia?->n_serie))
+                                                    <span class="text-[10px] text-gray-500 font-mono">S/N: {{ $referencia->n_serie }}</span>
+                                                @endif
+                                            </div>
+                                        </div>
                                     @endif
                                 </td>
 
-                                {{-- Etiqueta --}}
-                                <td class="px-4 py-3 whitespace-nowrap">
-                                    <span class="font-mono font-semibold text-brand-navy bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
-                                        {{ $referencia->etiqueta ?? '---' }}
-                                    </span>
-                                </td>
-
                                 {{-- Área --}}
-                                <td class="px-4 py-3 text-gray-600">
+                                <td class="px-3 py-3 text-gray-600">
                                     {{ $item->area }}
                                 </td>
 
                                 {{-- Fecha --}}
-                                <td class="px-4 py-3 whitespace-nowrap text-gray-600">
+                                <td class="px-3 py-3 whitespace-nowrap text-center text-gray-600">
                                     {{ $item->fecha_entrega?->format('d/m/Y') ?? '---' }}
                                 </td>
 
                                 {{-- Acciones --}}
-                                <td class="px-4 py-3 whitespace-nowrap text-center">
+                                <td class="px-3 py-3 whitespace-nowrap text-center">
                                     @if ($item->trashed())
                                         <div class="inline-flex items-center gap-1.5">
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20">
@@ -357,12 +468,23 @@
                                         <div class="inline-flex items-center gap-1.5">
                                             {{-- Botón rápido: Devolver Bien --}}
                                             @can('admin')
-                                                <a href="{{ route('devoluciones.create', ['asignacion_id' => $item->id]) }}"
-                                                    class="inline-flex items-center justify-center px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-300 rounded hover:bg-emerald-600 hover:text-white text-xs font-semibold shadow-sm transition"
-                                                    title="Registrar Devolución de este bien">
-                                                    <i class="fas fa-undo text-xs mr-1" aria-hidden="true"></i>
-                                                    Devolver
-                                                </a>
+                                                @if ($item->totalEnCustodia() > 0)
+                                                    @php
+                                                        $conteoDevolver = (in_array($tipoFiltro, ['dispositivo', 'mobiliario'], true) && $item->esMultiple())
+                                                            ? $item->detalles->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA)->where('tipo', $tipoFiltro)->count()
+                                                            : $item->totalEnCustodia();
+                                                    @endphp
+                                                    <a href="{{ route('devoluciones.create', ['asignacion_id' => $item->id, 'from' => 'asignaciones']) }}"
+                                                        class="inline-flex items-center justify-center px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-300 rounded hover:bg-emerald-600 hover:text-white text-xs font-semibold shadow-sm transition"
+                                                        title="Registrar Devolución de esta asignación">
+                                                        <i class="fas fa-undo text-xs mr-1" aria-hidden="true"></i>
+                                                        Devolver ({{ $conteoDevolver }})
+                                                    </a>
+                                                @else
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-500">
+                                                        Devuelto
+                                                    </span>
+                                                @endif
                                             @endcan
 
                                             {{-- Ver Acta --}}
@@ -404,7 +526,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="px-6 py-12 text-center">
+                                <td colspan="7" class="px-6 py-12 text-center">
                                     <div class="mx-auto w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center text-gray-400 mb-3">
                                         <i class="fas fa-inbox text-xl" aria-hidden="true"></i>
                                     </div>
@@ -432,6 +554,22 @@
                 @forelse ($asignaciones as $item)
                     @php
                         $referencia = $item->tipo === 'mobiliario' ? $item->mobiliario : $item->dispositivo;
+                        $tipoFiltro = request('tipo');
+                        $esActivas = ($estadoActa ?? 'activas') === 'activas' && ! $item->trashed();
+
+                        // Cuando se consultan 'activas', se consideran solo los bienes en custodia vigente
+                        $detallesBase = ($item->esMultiple() && $esActivas)
+                            ? $item->detalles->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA)
+                            : $item->detalles;
+
+                        $detallesFiltrados = ($item->esMultiple() && in_array($tipoFiltro, ['dispositivo', 'mobiliario']))
+                            ? $detallesBase->where('tipo', $tipoFiltro)
+                            : $detallesBase;
+
+                        $conteoBienes = $detallesFiltrados->count();
+                        $totalDevueltos = $item->totalDevueltos();
+                        $devueltosDeEsteTipo = $item->detalles->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_DEVUELTO)
+                            ->when($tipoFiltro, fn ($c) => $c->where('tipo', $tipoFiltro));
                     @endphp
                     <div class="p-4 space-y-3">
                         <div class="flex items-start justify-between gap-2">
@@ -440,23 +578,84 @@
                                     <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-brand-navy-50 text-brand-navy border border-brand-navy/10 shrink-0">
                                         #{{ $item->id }}
                                     </span>
-                                    <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-gray-100 text-brand-navy border border-gray-200 shrink-0">
-                                        {{ $referencia->etiqueta ?? 'Sin Placa' }}
-                                    </span>
-                                    @if ($item->tipo === 'dispositivo')
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20 shrink-0">
-                                            <i class="fas fa-laptop text-[9px]" aria-hidden="true"></i> Dispositivo
-                                        </span>
+                                    @if ($item->esMultiple())
+                                        <div x-data="{ abierto: false }" class="w-full">
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                @if ($tipoFiltro && $conteoBienes === 1)
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $tipoFiltro === 'dispositivo' ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20' : 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20' }} shrink-0">
+                                                        <i class="fas {{ $tipoFiltro === 'dispositivo' ? 'fa-laptop' : 'fa-chair' }} text-[9px]" aria-hidden="true"></i> {{ ucfirst($tipoFiltro) }}
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/20 shrink-0">
+                                                        <i class="fas fa-boxes-stacked text-[9px]" aria-hidden="true"></i> Múltiple ({{ $conteoBienes }})
+                                                    </span>
+                                                @endif
+                                                <button type="button" @click="abierto = !abierto"
+                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 transition cursor-pointer">
+                                                    <i class="fas fa-tags text-[9px] text-purple-600"></i>
+                                                    <span>{{ $conteoBienes }} {{ $conteoBienes === 1 ? 'etiqueta' : 'etiquetas' }}</span>
+                                                    <i class="fas fa-chevron-down text-[8px] text-purple-500 transition-transform duration-200"
+                                                        :class="abierto ? 'rotate-180' : ''"></i>
+                                                </button>
+                                                @if ($totalDevueltos > 0 && !$tipoFiltro)
+                                                    <span class="text-[10px] text-gray-400 font-medium">({{ $totalDevueltos }} devuelto{{ $totalDevueltos > 1 ? 's' : '' }})</span>
+                                                @endif
+                                            </div>
+                                            <div x-show="abierto" x-cloak class="mt-2 p-2 bg-purple-50/60 rounded-xl border border-purple-200 space-y-1.5 shadow-xs">
+                                                @foreach ($detallesFiltrados as $det)
+                                                    @if ($det->bien?->etiqueta)
+                                                        <div class="p-1.5 bg-white rounded-lg border border-purple-100 shadow-2xs">
+                                                            <div class="flex items-center justify-between gap-1 mb-1">
+                                                                <span class="font-mono text-[10px] font-bold text-brand-navy bg-gray-50 px-1.5 py-0.5 rounded border border-gray-200">
+                                                                    {{ $det->bien->etiqueta }}
+                                                                </span>
+                                                                <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded {{ $det->tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-amber-50 text-amber-700 border border-amber-200' }}">
+                                                                    {{ ucfirst($det->tipo) }}
+                                                                </span>
+                                                            </div>
+                                                            <div class="text-[11px] font-medium text-gray-800 leading-snug">
+                                                                {{ $det->bien->nombre }}
+                                                            </div>
+                                                        </div>
+                                                    @endif
+                                                @endforeach
+                                                @if ($devueltosDeEsteTipo->isNotEmpty())
+                                                    <div class="pt-1.5 border-t border-purple-200/60 mt-1">
+                                                        <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Devuelto(s) de esta acta:</p>
+                                                        @foreach ($devueltosDeEsteTipo as $detDev)
+                                                            <div class="p-1 bg-gray-50 rounded border border-gray-200 text-[10px] text-gray-500 flex items-center justify-between gap-1">
+                                                                <span class="font-mono text-[9px] line-through text-gray-400">{{ $detDev->bien?->etiqueta ?? 'Sin placa' }}</span>
+                                                                <span class="truncate line-through text-gray-400">{{ $detDev->bien?->nombre }}</span>
+                                                                <span class="px-1 py-0.2 bg-amber-50 text-amber-700 text-[8px] font-bold rounded">Devuelto</span>
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </div>
                                     @else
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 shrink-0">
-                                            <i class="fas fa-chair text-[9px]" aria-hidden="true"></i> Mobiliario
+                                        <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-gray-100 text-brand-navy border border-gray-200 shrink-0">
+                                            {{ $referencia->etiqueta ?? 'Sin Placa' }}
                                         </span>
+                                        @if ($item->tipo === 'dispositivo')
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20 shrink-0">
+                                                <i class="fas fa-laptop text-[9px]" aria-hidden="true"></i> Dispositivo
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 shrink-0">
+                                                <i class="fas fa-chair text-[9px]" aria-hidden="true"></i> Mobiliario
+                                            </span>
+                                        @endif
                                     @endif
                                 </div>
                                 <h3 class="text-sm font-bold text-gray-900 break-words mt-1">
-                                    {{ $referencia->nombre ?? 'N/A' }}
+                                    @if ($item->esMultiple())
+                                        {{ $conteoBienes }} {{ $tipoFiltro ? ($tipoFiltro === 'dispositivo' ? ($conteoBienes === 1 ? 'dispositivo' : 'dispositivos') : ($conteoBienes === 1 ? 'mobiliario' : 'mobiliarios')) : ($conteoBienes === 1 ? 'bien' : 'bienes') }} en acta
+                                    @else
+                                        {{ $referencia->nombre ?? 'N/A' }}
+                                    @endif
                                 </h3>
-                                @if ($item->tipo === 'dispositivo' && !empty($referencia?->n_serie))
+                                @if (! $item->esMultiple() && $item->tipo === 'dispositivo' && !empty($referencia?->n_serie))
                                     <p class="text-[11px] font-mono text-gray-500 break-all mt-0.5">S/N: {{ $referencia->n_serie }}</p>
                                 @endif
                             </div>
@@ -464,9 +663,13 @@
                                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 shrink-0">
                                     <i class="fas fa-ban text-[9px]" aria-hidden="true"></i> Anulada
                                 </span>
+                            @elseif ($item->totalEnCustodia() === 0)
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700 ring-1 ring-inset ring-gray-400/20 shrink-0">
+                                    <i class="fas fa-check text-[9px]"></i> Concluida
+                                </span>
                             @else
                                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 shrink-0">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Activa
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Activa ({{ $item->totalEnCustodia() }})
                                 </span>
                             @endif
                         </div>
@@ -508,7 +711,7 @@
                             @can('admin')
                                 @if (! $item->trashed())
                                     <div class="flex items-center gap-1.5">
-                                        <a href="{{ route('devoluciones.create', ['asignacion_id' => $item->id]) }}"
+                                        <a href="{{ route('devoluciones.create', ['asignacion_id' => $item->id, 'from' => 'asignaciones']) }}"
                                             class="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition shadow-sm"
                                             title="Registrar devolución de este bien">
                                             <i class="fas fa-undo text-[10px]" aria-hidden="true"></i> Devolver

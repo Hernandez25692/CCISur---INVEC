@@ -31,24 +31,50 @@ class AsignacionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
     {
         $estadoActa = $this->request->input('estado_acta');
         if ($estadoActa === 'anuladas' || $this->request->boolean('bajas_solamente')) {
-            $query = Asignacion::onlyTrashed()->with(['anuladoPor', 'empleado', 'mobiliario', 'dispositivo']);
+            $query = Asignacion::onlyTrashed()->with(['anuladoPor', 'empleado', 'mobiliario', 'dispositivo', 'detalles.dispositivo', 'detalles.mobiliario']);
         } elseif ($estadoActa === 'todas') {
-            $query = Asignacion::withTrashed()->with(['anuladoPor', 'empleado', 'mobiliario', 'dispositivo']);
+            // Historial de asignaciones: Activas en custodia + Anuladas (excluye devueltas que pertenecen a Devoluciones)
+            $query = Asignacion::withTrashed()
+                ->where(function ($q) {
+                    $q->activas()
+                        ->orWhereNotNull('asignacions.deleted_at');
+                })
+                ->with(['anuladoPor', 'empleado', 'mobiliario', 'dispositivo', 'detalles.dispositivo', 'detalles.mobiliario']);
         } else {
-            $query = Asignacion::activas()->with(['empleado', 'mobiliario', 'dispositivo']);
+            $query = Asignacion::activas()->with(['empleado', 'mobiliario', 'dispositivo', 'detalles.dispositivo', 'detalles.mobiliario']);
         }
 
         $tipo = $this->request->input('tipo');
         if ($tipo && in_array($tipo, [Asignacion::TIPO_MOBILIARIO, Asignacion::TIPO_DISPOSITIVO], true)) {
-            $query->where('tipo', $tipo);
+            $query->where(function (Builder $q) use ($tipo, $estadoActa): void {
+                $q->where('tipo', $tipo)
+                    ->orWhere(function (Builder $sub) use ($tipo, $estadoActa): void {
+                        $sub->where('tipo', Asignacion::TIPO_MULTIPLE)
+                            ->whereHas('detalles', function (Builder $d) use ($tipo, $estadoActa): void {
+                                $d->where('tipo', $tipo);
+                                if ($estadoActa === 'activas') {
+                                    $d->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                                }
+                            });
+                    });
+            });
         }
 
         $sede = $this->request->input('sede');
         if ($sede && in_array($sede, \App\Models\Empleado::UBICACIONES, true)) {
-            $query->where(function (Builder $q) use ($sede): void {
+            $query->where(function (Builder $q) use ($sede, $estadoActa): void {
                 $q->whereHas('empleado', fn (Builder $sub) => $sub->where('ubicacion', $sede))
                     ->orWhereHas('mobiliario', fn (Builder $sub) => $sub->where('ubicacion', $sede))
-                    ->orWhereHas('dispositivo', fn (Builder $sub) => $sub->where('ubicacion', $sede));
+                    ->orWhereHas('dispositivo', fn (Builder $sub) => $sub->where('ubicacion', $sede))
+                    ->orWhereHas('detalles', function (Builder $sub) use ($sede, $estadoActa): void {
+                        if ($estadoActa === 'activas') {
+                            $sub->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                        }
+                        $sub->where(function (Builder $w) use ($sede): void {
+                            $w->whereHas('mobiliario', fn (Builder $m) => $m->where('ubicacion', $sede))
+                                ->orWhereHas('dispositivo', fn (Builder $d) => $d->where('ubicacion', $sede));
+                        });
+                    });
             });
         }
 
@@ -95,6 +121,21 @@ class AsignacionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
                         $sub->where('etiqueta', 'like', "%{$buscarSafe}%")
                             ->orWhere('nombre', 'like', "%{$buscarSafe}%")
                             ->orWhere('n_serie', 'like', "%{$buscarSafe}%");
+                    })
+                    ->orWhereHas('detalles', function (Builder $sub) use ($buscarSafe, $estadoActa): void {
+                        if ($estadoActa === 'activas') {
+                            $sub->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                        }
+                        $sub->where(function (Builder $w) use ($buscarSafe): void {
+                            $w->whereHas('mobiliario', function (Builder $m) use ($buscarSafe): void {
+                                $m->where('etiqueta', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('nombre', 'like', "%{$buscarSafe}%");
+                            })->orWhereHas('dispositivo', function (Builder $d) use ($buscarSafe): void {
+                                $d->where('etiqueta', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('nombre', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('n_serie', 'like', "%{$buscarSafe}%");
+                            });
+                        });
                     });
             });
         }
@@ -106,6 +147,7 @@ class AsignacionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
     {
         return [
             'Correlativo Acta',
+            'Modalidad del Acta',
             'Estado del Acta',
             'Destino',
             'Custodio / Responsable',
@@ -114,6 +156,7 @@ class AsignacionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
             'Tipo de Bien',
             'Bien Asignado',
             'Etiqueta / Placa',
+            'Número de Serie',
             'Fecha de Entrega',
             'Entregado Por',
             'Fecha de Anulación',
@@ -131,30 +174,93 @@ class AsignacionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
         $destino = $asignacion->es_area_comun ? 'Área Común' : 'Colaborador';
         $custodio = $asignacion->es_area_comun
             ? 'Espacio Institucional: '.$asignacion->area
-            : ($asignacion->empleado?->nombre_completo ?? 'N/A');
+            : ($asignacion->empleado?->nombre_completo ?? 'Sin custodio asignado');
         $dniCodigo = $asignacion->es_area_comun
-            ? 'N/A'
-            : ($asignacion->empleado ? "{$asignacion->empleado->codigo} - {$asignacion->empleado->identidad_formateada}" : 'N/A');
+            ? 'No aplica (Área Común)'
+            : ($asignacion->empleado ? "{$asignacion->empleado->codigo} - {$asignacion->empleado->identidad_formateada}" : 'Sin registro de DNI');
 
         $estadoTexto = $asignacion->trashed()
             ? 'Anulada (Dada de Baja)'
-            : ($asignacion->devolucion ? 'Devuelta / Concluida' : 'Activa en Custodia');
+            : 'Activa en Custodia';
+
+        $fechaAnulacion = $asignacion->trashed()
+            ? ($asignacion->deleted_at?->format('d/m/Y H:i') ?? 'Sin fecha')
+            : 'No aplica (Acta vigente)';
+        $anuladoPor = $asignacion->trashed()
+            ? ($asignacion->anuladoPor?->name ?? 'Usuario no disponible')
+            : 'No aplica (Acta vigente)';
+        $motivoAnulacion = $asignacion->trashed()
+            ? ($asignacion->motivo_anulacion ?? 'Sin motivo registrado')
+            : 'No aplica (Acta vigente)';
+
+        $tipoFiltro = $this->request->input('tipo');
+
+        if ($asignacion->esMultiple()) {
+            $rows = [];
+            $esActivas = ($this->request->input('estado_acta') ?? 'activas') === 'activas' && ! $asignacion->trashed();
+            $detallesBase = $esActivas
+                ? $asignacion->detalles->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA)
+                : $asignacion->detalles;
+            $totalBienes = $detallesBase->count();
+            $modalidad = "Múltiple ({$totalBienes} bienes)";
+
+            foreach ($detallesBase as $detalle) {
+                if ($tipoFiltro && in_array($tipoFiltro, [Asignacion::TIPO_DISPOSITIVO, Asignacion::TIPO_MOBILIARIO], true) && $detalle->tipo !== $tipoFiltro) {
+                    continue;
+                }
+
+                $bien = $detalle->bien;
+                $tipoBien = $detalle->tipo === 'dispositivo' ? 'Dispositivo' : 'Mobiliario';
+                $serie = ($detalle->tipo === 'dispositivo' && ! empty($bien?->n_serie))
+                    ? $bien->n_serie
+                    : ($detalle->tipo === 'dispositivo' ? 'Sin número de serie' : 'No aplica (Mobiliario)');
+
+                $rows[] = [
+                    $correlativo,
+                    $modalidad,
+                    $estadoTexto,
+                    $destino,
+                    $custodio,
+                    $dniCodigo,
+                    $asignacion->area ?: 'Sin área especificada',
+                    $tipoBien,
+                    $bien?->nombre ?: 'Sin nombre especificado',
+                    $bien?->etiqueta ?: 'Sin placa registrada',
+                    $serie,
+                    $asignacion->fecha_entrega?->format('d/m/Y') ?? 'Sin fecha de entrega',
+                    $asignacion->entregado_por ?: 'Control de Bienes CCISUR',
+                    $fechaAnulacion,
+                    $anuladoPor,
+                    $motivoAnulacion,
+                ];
+            }
+
+            return $rows;
+        }
+
+        $bien = $asignacion->tipo === Asignacion::TIPO_MOBILIARIO ? $asignacion->mobiliario : $asignacion->dispositivo;
+        $tipoBien = $asignacion->tipo === Asignacion::TIPO_DISPOSITIVO ? 'Dispositivo' : 'Mobiliario';
+        $serie = ($asignacion->tipo === Asignacion::TIPO_DISPOSITIVO && ! empty($bien?->n_serie))
+            ? $bien->n_serie
+            : ($asignacion->tipo === Asignacion::TIPO_DISPOSITIVO ? 'Sin número de serie' : 'No aplica (Mobiliario)');
 
         return [
             $correlativo,
+            'Individual',
             $estadoTexto,
             $destino,
             $custodio,
             $dniCodigo,
-            $asignacion->area,
-            $asignacion->tipo === Asignacion::TIPO_DISPOSITIVO ? 'Dispositivo' : 'Mobiliario',
-            $asignacion->nombre_bien,
-            $asignacion->etiqueta_bien,
-            $asignacion->fecha_entrega?->format('d/m/Y') ?? 'N/A',
-            $asignacion->entregado_por,
-            $asignacion->deleted_at?->format('d/m/Y H:i') ?? 'N/A',
-            $asignacion->anuladoPor?->name ?? 'N/A',
-            $asignacion->motivo_anulacion ?? 'N/A',
+            $asignacion->area ?: 'Sin área especificada',
+            $tipoBien,
+            $bien?->nombre ?: 'Sin nombre especificado',
+            $bien?->etiqueta ?: 'Sin placa registrada',
+            $serie,
+            $asignacion->fecha_entrega?->format('d/m/Y') ?? 'Sin fecha de entrega',
+            $asignacion->entregado_por ?: 'Control de Bienes CCISUR',
+            $fechaAnulacion,
+            $anuladoPor,
+            $motivoAnulacion,
         ];
     }
 

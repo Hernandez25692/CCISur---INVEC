@@ -170,17 +170,17 @@
             @else
                 {{-- Vista de Tabla para Escritorio y Tablet (md+) --}}
                 <div class="hidden md:block overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200 text-sm">
+                    <table class="min-w-full divide-y divide-gray-200 text-xs">
                         <caption class="sr-only">Listado de asignaciones anuladas</caption>
                         <thead class="bg-gray-800 text-white">
                             <tr>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider"># Acta</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Destinatario / Área</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Bien Asignado</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Fecha Anulación</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Anulado Por</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Motivo</th>
-                                <th scope="col" class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">Acciones</th>
+                                <th scope="col" class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap"># Acta</th>
+                                <th scope="col" class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider min-w-[180px]">Destinatario / Área</th>
+                                <th scope="col" class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider min-w-[190px]">Bien(es) Asignado(s)</th>
+                                <th scope="col" class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Fecha Anulación</th>
+                                <th scope="col" class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Anulado Por</th>
+                                <th scope="col" class="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wider min-w-[220px]">Motivo</th>
+                                <th scope="col" class="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-100">
@@ -188,34 +188,42 @@
                                 @php
                                     $ref = $item->tipo === 'mobiliario' ? $item->mobiliario : $item->dispositivo;
                                     $correlativo = 'ASIG-' . ($item->fecha_entrega ? $item->fecha_entrega->format('Y') : date('Y')) . '-' . str_pad((string) $item->id, 4, '0', STR_PAD_LEFT);
+                                    $tipoFiltro = request('tipo');
+                                    $detallesFiltrados = ($item->esMultiple() && in_array($tipoFiltro, ['dispositivo', 'mobiliario'], true))
+                                        ? $item->detalles->where('tipo', $tipoFiltro)->values()
+                                        : $item->detalles;
+                                    $conteoBienes = $item->esMultiple() ? $detallesFiltrados->count() : 1;
+                                    $codigoBloqueo = $item->codigoNoReactivable(auth()->user());
+                                    $motivoBloqueo = $item->motivoNoReactivable(auth()->user());
+                                    $etiquetaBloqueo = $codigoBloqueo ? (\App\Models\Asignacion::ETIQUETAS_BLOQUEO_REACTIVACION[$codigoBloqueo] ?? 'No reactivable') : null;
                                 @endphp
                                 <tr class="even:bg-gray-50/50 hover:bg-rose-50/40 transition-colors">
                                     {{-- Correlativo --}}
-                                    <td class="px-4 py-3 whitespace-nowrap">
-                                        <div class="font-mono font-bold text-brand-navy">{{ $correlativo }}</div>
-                                        <div class="text-[11px] text-gray-400">ID #{{ $item->id }}</div>
+                                    <td class="px-3 py-2.5 whitespace-nowrap">
+                                        <div class="font-mono font-bold text-brand-navy text-xs">{{ $correlativo }}</div>
+                                        <div class="text-[10px] text-gray-400">Acta #{{ $item->id }}</div>
                                     </td>
 
-                                    {{-- Destinatario --}}
-                                    <td class="px-4 py-3">
+                                    {{-- Destinatario / Área --}}
+                                    <td class="px-3 py-2.5 min-w-[180px]">
                                         @if ($item->es_area_comun)
-                                            <div class="flex items-center gap-2">
+                                            <div class="flex items-center gap-1.5">
                                                 <span class="w-6 h-6 rounded bg-amber-50 text-brand-gold-700 flex items-center justify-center shrink-0">
-                                                    <i class="fas fa-building text-[10px]"></i>
+                                                    <i class="fas fa-building text-[10px]" aria-hidden="true"></i>
                                                 </span>
-                                                <div>
+                                                <div class="min-w-0">
                                                     <p class="font-bold text-gray-900 text-xs">Área Común</p>
-                                                    <p class="text-[11px] text-gray-500">{{ $item->area }}</p>
+                                                    <p class="text-[10px] text-gray-500">{{ $item->area }}</p>
                                                 </div>
                                             </div>
                                         @elseif ($item->empleado)
-                                            <div class="flex items-center gap-2">
+                                            <div class="flex items-center gap-1.5">
                                                 <div class="w-6 h-6 rounded bg-brand-navy text-brand-gold flex items-center justify-center font-bold text-[10px] shrink-0">
                                                     {{ strtoupper(substr($item->empleado->nombre_completo, 0, 1)) }}
                                                 </div>
-                                                <div>
-                                                    <p class="font-semibold text-brand-navy text-xs">{{ $item->empleado->nombre_completo }}</p>
-                                                    <p class="text-[11px] text-gray-500 font-mono">{{ $item->empleado->codigo }} &bull; {{ $item->area }}</p>
+                                                <div class="min-w-0">
+                                                    <p class="font-semibold text-brand-navy text-xs" title="{{ $item->empleado->nombre_completo }}">{{ $item->empleado->nombre_completo }}</p>
+                                                    <p class="text-[10px] text-gray-500 font-mono">{{ $item->empleado->codigo }} &bull; {{ $item->area }}</p>
                                                 </div>
                                             </div>
                                         @else
@@ -223,68 +231,116 @@
                                         @endif
                                     </td>
 
-                                    {{-- Bien Asignado --}}
-                                    <td class="px-4 py-3">
-                                        <div class="flex items-center gap-1.5">
-                                            @if ($item->tipo === 'dispositivo')
-                                                <span class="text-blue-600 text-xs"><i class="fas fa-laptop"></i></span>
-                                            @else
-                                                <span class="text-amber-600 text-xs"><i class="fas fa-chair"></i></span>
-                                            @endif
-                                            <span class="font-medium text-gray-900 text-xs">{{ $ref->nombre ?? 'N/A' }}</span>
-                                        </div>
-                                        <div class="text-[11px] text-gray-500 mt-0.5">
-                                            <span class="font-mono bg-gray-100 px-1 rounded">{{ $ref->etiqueta ?? 'Sin placa' }}</span>
-                                            @if (!empty($ref?->n_serie))
-                                                &bull; <span class="font-mono">S/N: {{ $ref->n_serie }}</span>
-                                            @endif
-                                        </div>
+                                    {{-- Bien(es) Asignado(s) --}}
+                                    <td class="px-3 py-2.5 min-w-[190px]">
+                                        @if ($item->esMultiple())
+                                            <div x-data="{ abierto: false }" class="space-y-1">
+                                                <div class="flex items-center gap-1.5 flex-wrap">
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/20">
+                                                        <i class="fas fa-boxes-stacked text-[9px]" aria-hidden="true"></i>
+                                                        Múltiple ({{ $conteoBienes }})
+                                                    </span>
+                                                    <button type="button" @click="abierto = !abierto"
+                                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition cursor-pointer select-none">
+                                                        <i class="fas fa-tags text-[9px] text-purple-600" aria-hidden="true"></i>
+                                                        <span>{{ $conteoBienes }} {{ $conteoBienes === 1 ? 'etiqueta' : 'etiquetas' }}</span>
+                                                        <i class="fas fa-chevron-down text-[8px] text-purple-500 transition-transform duration-200"
+                                                            :class="abierto ? 'rotate-180' : ''" aria-hidden="true"></i>
+                                                    </button>
+                                                </div>
+
+                                                @if ($detallesFiltrados->isNotEmpty())
+                                                    <div x-show="abierto" x-cloak
+                                                        class="mt-1.5 p-2 bg-purple-50/70 rounded-lg border border-purple-200 space-y-1 shadow-xs max-w-xs">
+                                                        @foreach ($detallesFiltrados as $det)
+                                                            @php $bienDet = $det->bien; @endphp
+                                                            @if ($bienDet)
+                                                                <div class="p-1 bg-white rounded border border-purple-100 shadow-2xs">
+                                                                    <div class="flex items-center justify-between gap-1">
+                                                                        <span class="font-mono text-[10px] font-bold text-brand-navy bg-gray-50 px-1 rounded border border-gray-200 whitespace-nowrap">
+                                                                            {{ $bienDet->etiqueta ?? 'Sin placa' }}
+                                                                        </span>
+                                                                        <span class="text-[9px] font-semibold px-1 rounded {{ $det->tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700' }}">
+                                                                            {{ ucfirst($det->tipo) }}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div class="text-[11px] font-medium text-gray-800 truncate mt-0.5" title="{{ $bienDet->nombre }}">
+                                                                        {{ $bienDet->nombre }}
+                                                                    </div>
+                                                                </div>
+                                                            @endif
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        @else
+                                            <div>
+                                                <div class="flex items-center gap-1">
+                                                    @if ($item->tipo === 'dispositivo')
+                                                        <span class="text-blue-600 text-xs"><i class="fas fa-laptop" aria-hidden="true"></i></span>
+                                                    @else
+                                                        <span class="text-amber-600 text-xs"><i class="fas fa-chair" aria-hidden="true"></i></span>
+                                                    @endif
+                                                    <span class="font-medium text-gray-900 text-xs" title="{{ $ref->nombre ?? 'N/A' }}">
+                                                        {{ $ref->nombre ?? 'N/A' }}
+                                                    </span>
+                                                </div>
+                                                <div class="text-[11px] text-gray-500 mt-0.5 flex items-center gap-1 flex-wrap">
+                                                    <span class="font-mono bg-gray-100 px-1 rounded text-[10px] border border-gray-200 whitespace-nowrap">
+                                                        {{ $ref->etiqueta ?? 'Sin placa' }}
+                                                    </span>
+                                                    @if (!empty($ref?->n_serie))
+                                                        <span class="font-mono text-[10px] text-gray-400 whitespace-nowrap">S/N: {{ $ref->n_serie }}</span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        @endif
                                     </td>
 
                                     {{-- Fecha de Anulación --}}
-                                    <td class="px-4 py-3 whitespace-nowrap text-xs text-gray-700">
-                                        {{ $item->deleted_at?->format('d/m/Y h:i A') ?? 'N/A' }}
+                                    <td class="px-3 py-2.5 whitespace-nowrap text-xs">
+                                        <div class="font-medium text-gray-800">{{ $item->deleted_at?->format('d/m/Y') ?? 'N/A' }}</div>
+                                        <div class="text-[10px] text-gray-400 font-mono">{{ $item->deleted_at?->format('h:i A') ?? '' }}</div>
                                     </td>
 
                                     {{-- Anulado Por --}}
-                                    <td class="px-4 py-3 whitespace-nowrap text-xs text-gray-700">
-                                        <span class="inline-flex items-center gap-1 font-medium">
+                                    <td class="px-3 py-2.5 whitespace-nowrap text-xs text-gray-700">
+                                        <span class="inline-flex items-center gap-1 font-medium" title="{{ $item->anuladoPor?->name ?? 'Administración' }}">
                                             <i class="fas fa-user-shield text-gray-400 text-[10px]"></i>
-                                            {{ $item->anuladoPor?->name ?? 'Administración' }}
+                                            <span>{{ $item->anuladoPor?->name ?? 'Administración' }}</span>
                                         </span>
                                     </td>
 
                                     {{-- Motivo --}}
-                                    <td class="px-4 py-3 text-xs text-gray-600 max-w-xs">
-                                        <p class="truncate" title="{{ $item->motivo_anulacion }}">
+                                    <td class="px-3 py-2.5 text-xs text-gray-700 min-w-[220px] max-w-sm text-center">
+                                        <p class="leading-relaxed break-words" title="{{ $item->motivo_anulacion }}">
                                             {{ $item->motivo_anulacion ?? 'Sin motivo registrado' }}
                                         </p>
                                     </td>
 
                                     {{-- Acciones --}}
-                                    <td class="px-4 py-3 whitespace-nowrap text-right">
-                                        <div class="inline-flex items-center justify-end gap-1.5">
+                                    <td class="px-3 py-2.5 whitespace-nowrap text-center">
+                                        <div class="inline-flex items-center justify-center gap-1.5">
                                             <a href="{{ route('asignaciones.show', $item->id) }}"
-                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 text-brand-navy text-xs font-semibold hover:bg-gray-200 transition"
+                                                class="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-md bg-gray-100 text-brand-navy text-xs font-semibold hover:bg-gray-200 transition"
                                                 title="Ver detalle del acta y auditoría">
-                                                <i class="fas fa-eye text-xs"></i>
+                                                <i class="fas fa-eye text-[11px]"></i>
                                                 <span>Ver</span>
                                             </a>
 
                                             @can('admin')
-                                                @php
-                                                    $motivoBloqueo = $item->motivoNoReactivable(auth()->user());
-                                                @endphp
                                                 <button type="button"
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg {{ $motivoBloqueo ? 'bg-amber-50 text-amber-700 hover:bg-amber-600 hover:text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white' }} text-xs font-semibold transition btn-reactivar-asignacion"
+                                                    class="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-md {{ $motivoBloqueo ? 'bg-amber-50 text-amber-700 hover:bg-amber-600 hover:text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white' }} text-xs font-semibold transition cursor-pointer btn-reactivar-asignacion"
                                                     title="{{ $motivoBloqueo ?: 'Reactivar asignación' }}"
                                                     data-id="{{ $item->id }}"
                                                     data-correlativo="{{ $correlativo }}"
-                                                    data-bien="{{ $ref->nombre ?? 'Bien institucional' }}"
-                                                    data-etiqueta="{{ $ref->etiqueta ?? 'S/E' }}"
+                                                    data-bien="{{ $item->esMultiple() ? $item->nombre_bien : ($ref->nombre ?? 'Bien institucional') }}"
+                                                    data-etiqueta="{{ $item->esMultiple() ? ($item->detalles->count() . ' bienes') : ($ref->etiqueta ?? 'S/E') }}"
+                                                    data-es-superadmin="{{ auth()->user()?->esSuperAdmin() ? '1' : '0' }}"
+                                                    data-plazo-admin-vencido="{{ $item->plazoReactivacionAdminExpirado() ? '1' : '0' }}"
                                                     data-motivo-bloqueo="{{ $motivoBloqueo ?? '' }}">
-                                                    <i class="fas {{ $motivoBloqueo ? 'fa-lock' : 'fa-undo' }} text-xs"></i>
-                                                    <span>Reactivar</span>
+                                                    <i class="fas {{ $motivoBloqueo ? 'fa-lock' : 'fa-undo' }} text-[11px] shrink-0"></i>
+                                                    <span>{{ $motivoBloqueo ? $etiquetaBloqueo : 'Reactivar' }}</span>
                                                 </button>
                                             @endcan
                                         </div>
@@ -301,6 +357,11 @@
                         @php
                             $ref = $item->tipo === 'mobiliario' ? $item->mobiliario : $item->dispositivo;
                             $correlativo = 'ASIG-' . ($item->fecha_entrega ? $item->fecha_entrega->format('Y') : date('Y')) . '-' . str_pad((string) $item->id, 4, '0', STR_PAD_LEFT);
+                            $tipoFiltro = request('tipo');
+                            $detallesFiltrados = ($item->esMultiple() && in_array($tipoFiltro, ['dispositivo', 'mobiliario'], true))
+                                ? $item->detalles->where('tipo', $tipoFiltro)->values()
+                                : $item->detalles;
+                            $conteoBienes = $item->esMultiple() ? $detallesFiltrados->count() : 1;
                         @endphp
                         <div class="p-4 space-y-3">
                             <div class="flex items-start justify-between gap-2">
@@ -308,8 +369,29 @@
                                     <span class="inline-block px-2 py-0.5 bg-gray-100 text-brand-navy text-xs font-mono font-bold rounded mb-1">
                                         {{ $correlativo }}
                                     </span>
-                                    <h3 class="text-sm font-bold text-gray-900">{{ $ref->nombre ?? 'Bien' }}</h3>
-                                    <p class="text-xs text-gray-500 font-mono">{{ $ref->etiqueta ?? 'Sin placa' }}</p>
+                                    @if ($item->esMultiple())
+                                        <div class="mb-1">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/20">
+                                                <i class="fas fa-boxes-stacked text-[9px]"></i> Múltiple ({{ $conteoBienes }})
+                                            </span>
+                                        </div>
+                                        @if ($detallesFiltrados->isNotEmpty())
+                                            <div class="mt-1 space-y-1">
+                                                @foreach ($detallesFiltrados as $det)
+                                                    @php $bienDet = $det->bien; @endphp
+                                                    @if ($bienDet)
+                                                        <div class="text-xs text-gray-700">
+                                                            <span class="font-mono px-1 py-0.5 rounded text-[10px] border {{ $det->tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200' }}">{{ $bienDet->etiqueta ?? 'Sin placa' }}</span>
+                                                            <span class="font-medium">{{ $bienDet->nombre }}</span>
+                                                        </div>
+                                                    @endif
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    @else
+                                        <h3 class="text-sm font-bold text-gray-900">{{ $ref->nombre ?? 'Bien' }}</h3>
+                                        <p class="text-xs text-gray-500 font-mono">{{ $ref->etiqueta ?? 'Sin placa' }}</p>
+                                    @endif
                                 </div>
                                 <span class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20">
                                     Anulada
@@ -335,17 +417,21 @@
 
                                 @can('admin')
                                     @php
+                                        $codigoBloqueo = $item->codigoNoReactivable(auth()->user());
                                         $motivoBloqueo = $item->motivoNoReactivable(auth()->user());
+                                        $etiquetaBloqueo = $codigoBloqueo ? (\App\Models\Asignacion::ETIQUETAS_BLOQUEO_REACTIVACION[$codigoBloqueo] ?? 'No reactivable') : null;
                                     @endphp
                                     <button type="button"
                                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg {{ $motivoBloqueo ? 'bg-amber-50 text-amber-700 hover:bg-amber-600 hover:text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white' }} text-xs font-semibold transition btn-reactivar-asignacion"
                                         title="{{ $motivoBloqueo ?: 'Reactivar asignación' }}"
                                         data-id="{{ $item->id }}"
                                         data-correlativo="{{ $correlativo }}"
-                                        data-bien="{{ $ref->nombre ?? 'Bien institucional' }}"
-                                        data-etiqueta="{{ $ref->etiqueta ?? 'S/E' }}"
+                                        data-bien="{{ $item->esMultiple() ? $item->nombre_bien : ($ref->nombre ?? 'Bien institucional') }}"
+                                        data-etiqueta="{{ $item->esMultiple() ? ($item->detalles->count() . ' bienes') : ($ref->etiqueta ?? 'S/E') }}"
+                                        data-es-superadmin="{{ auth()->user()?->esSuperAdmin() ? '1' : '0' }}"
+                                        data-plazo-admin-vencido="{{ $item->plazoReactivacionAdminExpirado() ? '1' : '0' }}"
                                         data-motivo-bloqueo="{{ $motivoBloqueo ?? '' }}">
-                                        <i class="fas {{ $motivoBloqueo ? 'fa-lock' : 'fa-undo' }} text-[11px]"></i> Reactivar
+                                        <i class="fas {{ $motivoBloqueo ? 'fa-lock' : 'fa-undo' }} text-[11px]"></i> {{ $motivoBloqueo ? $etiquetaBloqueo : 'Reactivar' }}
                                     </button>
                                 @endcan
                             </div>
@@ -401,10 +487,23 @@
                     const correlativo = escapeHtml(btn.getAttribute('data-correlativo') || '');
                     const bien = escapeHtml(btn.getAttribute('data-bien') || 'Bien institucional');
                     const etiqueta = escapeHtml(btn.getAttribute('data-etiqueta') || '');
+                    const esSuperAdmin = btn.getAttribute('data-es-superadmin') === '1';
+                    const plazoAdminVencido = btn.getAttribute('data-plazo-admin-vencido') === '1';
+
+                    let avisoEspecial = '';
+                    if (esSuperAdmin && plazoAdminVencido) {
+                        avisoEspecial = `
+                            <div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg p-2.5 mb-3 text-left flex items-start gap-2">
+                                <i class="fas fa-shield-alt text-amber-600 mt-0.5"></i>
+                                <span><strong>Autorización de Superadministrador:</strong> Esta asignación superó el plazo regular de 1 día hábil para Administradores. Como Superadministrador, usted cuenta con hasta 3 días hábiles para autorizar la reactivación con su contraseña.</span>
+                            </div>
+                        `;
+                    }
 
                     Swal.fire({
                         title: '¿Reactivar Asignación?',
                         html: `
+                            ${avisoEspecial}
                             <p class="text-sm text-gray-600 mb-3">
                                 Al reactivar el acta <strong>${correlativo}</strong> (${bien} - ${etiqueta}), el bien volverá a quedar asignado a su custodio en el inventario activo.
                             </p>

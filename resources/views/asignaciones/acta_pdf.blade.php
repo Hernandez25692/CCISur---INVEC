@@ -292,47 +292,70 @@
         </table>
     @endif
 
-    <!-- 2. Detalle del Bien Asignado -->
-    <div class="section-title">2. Descripción y Detalle del Bien Asignado</div>
+    <!-- 2. Detalle de los Bienes Asignados -->
+    <div class="section-title">2. Descripción y Detalle {{ $asignacion->detalles->count() > 1 ? 'de los Bienes Asignados' : 'del Bien Asignado' }}</div>
     <table class="item-table">
         <thead>
             <tr>
-                <th style="width: 20%;">Código / Placa</th>
-                <th style="width: 30%;">Nombre / Descripción</th>
-                <th style="width: 20%;">Tipo / Categoría</th>
-                <th style="width: 15%;">Estado Físico</th>
-                <th style="width: 15%;">Sede Asignada</th>
+                @if ($asignacion->detalles->count() > 1)
+                    <th style="width: 4%; text-align: center;">#</th>
+                @endif
+                <th style="width: {{ $asignacion->detalles->count() > 1 ? '16%' : '18%' }};">Código / Placa</th>
+                <th style="width: {{ $asignacion->detalles->count() > 1 ? '34%' : '36%' }};">Nombre / Descripción</th>
+                <th style="width: 13%;">Tipo / Categoría</th>
+                <th style="width: 19%;">Marca / Serie</th>
+                <th style="width: 14%;">Estado</th>
             </tr>
         </thead>
         <tbody>
-            <tr>
-                <td><strong>{{ $item->etiqueta ?? 'S/E' }}</strong></td>
-                <td>{{ $item->nombre ?? 'N/A' }}</td>
-                <td>{{ ucfirst($asignacion->tipo) }} {{ isset($item->tipo) ? '('.$item->tipo.')' : '' }}</td>
-                <td>{{ $item->estado ?? 'Buen estado' }}</td>
-                <td>Sede {{ $item->ubicacion ?? $asignacion->empleado->ubicacion ?? 'Choluteca' }}</td>
-            </tr>
+            @if ($asignacion->detalles->isNotEmpty())
+                @foreach ($asignacion->detalles as $idx => $det)
+                    @php
+                        $b = $det->bien;
+                        $serieInfo = ($det->tipo === 'dispositivo' && $b)
+                            ? trim(($b->marca ? $b->marca.' ' : '').($b->modelo ? $b->modelo.' ' : '').(!empty($b->n_serie) ? 'S/N: '.$b->n_serie : ''))
+                            : '---';
+                        $specs = ($det->tipo === 'dispositivo' && $b) ? $b->especificaciones_texto : null;
+                    @endphp
+                    <tr>
+                        @if ($asignacion->detalles->count() > 1)
+                            <td style="text-align: center; font-weight: bold;">{{ $idx + 1 }}</td>
+                        @endif
+                        <td><strong>{{ $b?->etiqueta ?? 'S/E' }}</strong></td>
+                        <td>
+                            <strong>{{ $b?->nombre ?? 'N/A' }}</strong>
+                            @if (!empty($specs))
+                                <div style="font-size: 8px; color: #475569; margin-top: 2px; line-height: 1.25;">
+                                    <span style="font-weight: bold; color: #1e293b;">Esp:</span> {{ $specs }}
+                                </div>
+                            @endif
+                        </td>
+                        <td>{{ ucfirst($det->tipo) }}</td>
+                        <td style="font-size: 8.5px;">{{ $serieInfo ?: '---' }}</td>
+                        <td>{{ $det->estado_entregado ?? 'Buen estado' }}</td>
+                    </tr>
+                @endforeach
+            @else
+                @php
+                    $singleSpecs = ($asignacion->tipo === 'dispositivo' && $item) ? $item->especificaciones_texto : null;
+                @endphp
+                <tr>
+                    <td><strong>{{ $item->etiqueta ?? 'S/E' }}</strong></td>
+                    <td>
+                        <strong>{{ $item->nombre ?? 'N/A' }}</strong>
+                        @if (!empty($singleSpecs))
+                            <div style="font-size: 8px; color: #475569; margin-top: 2px; line-height: 1.25;">
+                                <span style="font-weight: bold; color: #1e293b;">Esp:</span> {{ $singleSpecs }}
+                            </div>
+                        @endif
+                    </td>
+                    <td>{{ ucfirst($asignacion->tipo) }} {{ isset($item->tipo) ? '('.$item->tipo.')' : '' }}</td>
+                    <td style="font-size: 8.5px;">{{ trim(($item->marca ?? '').' '.($item->modelo ?? '').' '.(!empty($item->n_serie) ? 'S/N: '.$item->n_serie : '')) ?: '---' }}</td>
+                    <td>{{ $item->estado ?? 'Buen estado' }}</td>
+                </tr>
+            @endif
         </tbody>
     </table>
-
-    @if ($asignacion->tipo === 'dispositivo' && $item)
-    <table class="info-table" style="margin-top: -5px;">
-        <tr>
-            <th style="width: 16%;">Marca:</th>
-            <td style="width: 17%;">{{ $item->marca ?? '---' }}</td>
-            <th style="width: 16%;">Modelo:</th>
-            <td style="width: 17%;">{{ $item->modelo ?? '---' }}</td>
-            <th style="width: 16%;">N° de Serie:</th>
-            <td style="width: 18%;">{{ $item->n_serie ?? '---' }}</td>
-        </tr>
-        @if ($item->tiene_especificaciones)
-        <tr>
-            <th style="width: 16%;">Especificaciones:</th>
-            <td colspan="5">{{ $item->especificaciones_texto }}</td>
-        </tr>
-        @endif
-    </table>
-    @endif
 
     <!-- Observaciones si existen -->
     <div class="section-title">3. Observaciones del Registro</div>

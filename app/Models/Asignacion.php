@@ -17,6 +17,8 @@ class Asignacion extends Model
 
     public const TIPO_DISPOSITIVO = 'dispositivo';
 
+    public const TIPO_MULTIPLE = 'multiple';
+
     public const CODIGO_BLOQUEO_NO_PERMITIDO = 'no_permitido';
 
     public const CODIGO_BLOQUEO_BIEN_INEXISTENTE = 'bien_inexistente';
@@ -31,7 +33,14 @@ class Asignacion extends Model
 
     public const CODIGO_BLOQUEO_SEDE_DISTINTA = 'sede_distinta';
 
+    public const CODIGO_BLOQUEO_PLAZO_VENCIDO = 'plazo_vencido';
+
+    public const DIAS_HABILES_REACTIVACION_ADMIN = 1;
+
+    public const DIAS_HABILES_REACTIVACION_SUPERADMIN = 3;
+
     public const ETIQUETAS_BLOQUEO_REACTIVACION = [
+        self::CODIGO_BLOQUEO_PLAZO_VENCIDO => 'Plazo vencido',
         self::CODIGO_BLOQUEO_ASIGNACION_ACTIVA => 'Ya asignado',
         self::CODIGO_BLOQUEO_EN_TALLER => 'En taller',
         self::CODIGO_BLOQUEO_BIEN_INEXISTENTE => 'Bien inexistente',
@@ -79,17 +88,92 @@ class Asignacion extends Model
 
     public function scopeActivas(Builder $query): Builder
     {
-        return $query->whereDoesntHave('devolucion');
+        return $query->where(function ($q) {
+            $q->whereHas('detalles', fn ($d) => $d->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA))
+                ->orWhere(function ($fallback) {
+                    $fallback->whereDoesntHave('detalles')->whereDoesntHave('devolucion');
+                });
+        });
     }
 
     public function scopeConcluidas(Builder $query): Builder
     {
-        return $query->whereHas('devolucion');
+        return $query->where(function ($q) {
+            $q->whereDoesntHave('detalles', fn ($d) => $d->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA))
+                ->where(function ($sub) {
+                    $sub->whereHas('detalles', fn ($d) => $d->where('estado_custodia', AsignacionDetalle::CUSTODIA_DEVUELTO))
+                        ->orWhereHas('devolucion');
+                });
+        });
+    }
+
+    public function detalles(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(AsignacionDetalle::class, 'asignacion_id');
+    }
+
+    public function detallesEnCustodia(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(AsignacionDetalle::class, 'asignacion_id')
+            ->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+    }
+
+    public function devoluciones(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Devolucion::class, 'asignacion_id');
     }
 
     public function devolucion(): HasOne
     {
-        return $this->hasOne(Devolucion::class);
+        return $this->hasOne(Devolucion::class, 'asignacion_id')->latestOfMany();
+    }
+
+    public function esMultiple(): bool
+    {
+        if ($this->tipo === self::TIPO_MULTIPLE) {
+            return true;
+        }
+
+        return $this->relationLoaded('detalles')
+            ? $this->detalles->count() > 1
+            : $this->detalles()->count() > 1;
+    }
+
+    public function totalBienes(): int
+    {
+        return $this->relationLoaded('detalles')
+            ? $this->detalles->count()
+            : $this->detalles()->count();
+    }
+
+    public function totalEnCustodia(): int
+    {
+        return $this->relationLoaded('detalles')
+            ? $this->detalles->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA)->count()
+            : $this->detalles()->where('estado_custodia', AsignacionDetalle::CUSTODIA_EN_CUSTODIA)->count();
+    }
+
+    public function totalDevueltos(): int
+    {
+        return $this->relationLoaded('detalles')
+            ? $this->detalles->where('estado_custodia', AsignacionDetalle::CUSTODIA_DEVUELTO)->count()
+            : $this->detalles()->where('estado_custodia', AsignacionDetalle::CUSTODIA_DEVUELTO)->count();
+    }
+
+    public function estadoCustodiaTexto(): string
+    {
+        $enCustodia = $this->totalEnCustodia();
+        $devueltos = $this->totalDevueltos();
+
+        if ($enCustodia > 0 && $devueltos > 0) {
+            return 'Parcialmente devuelta';
+        }
+
+        if ($enCustodia === 0 && $devueltos > 0) {
+            return 'Devuelta totalmente';
+        }
+
+        return 'En custodia activa';
     }
 
     public function mobiliario(): BelongsTo
@@ -142,6 +226,12 @@ class Asignacion extends Model
 
     public function getNombreBienAttribute(): string
     {
+        if ($this->esMultiple()) {
+            $nombres = $this->detalles->map(fn ($d) => $d->bien?->nombre)->filter()->values();
+
+            return $nombres->isNotEmpty() ? $nombres->join(', ') : 'N/A';
+        }
+
         $bien = $this->tipo === self::TIPO_MOBILIARIO ? $this->mobiliario : $this->dispositivo;
 
         return $bien?->nombre ?? 'N/A';
@@ -149,6 +239,12 @@ class Asignacion extends Model
 
     public function getEtiquetaBienAttribute(): string
     {
+        if ($this->esMultiple()) {
+            $etiquetas = $this->detalles->map(fn ($d) => $d->bien?->etiqueta)->filter()->values();
+
+            return $etiquetas->isNotEmpty() ? $etiquetas->join(', ') : 'N/A';
+        }
+
         $bien = $this->tipo === self::TIPO_MOBILIARIO ? $this->mobiliario : $this->dispositivo;
 
         return $bien?->etiqueta ?? 'N/A';
@@ -265,11 +361,73 @@ class Asignacion extends Model
     }
 
     /**
+     * Calcula la fecha y hora límite para reactivar esta asignación anulada según el rol del usuario.
+     * - Administrador: 1 día hábil desde su anulación (deleted_at).
+     * - Superadministrador: 3 días hábiles desde su anulación (deleted_at).
+     */
+    public function fechaLimiteReactivacion(?User $user = null): ?\Carbon\Carbon
+    {
+        $user = $user ?? auth()->user();
+        if (! $user || ! $this->deleted_at) {
+            return null;
+        }
+
+        $diasHabiles = $user->esSuperAdmin() ? self::DIAS_HABILES_REACTIVACION_SUPERADMIN : self::DIAS_HABILES_REACTIVACION_ADMIN;
+
+        return $this->deleted_at->copy()->addWeekdays($diasHabiles);
+    }
+
+    /**
+     * Retorna los días hábiles/calendario restantes para reactivar (null si no aplica o no hay límite).
+     */
+    public function diasRestantesReactivacion(?User $user = null): ?int
+    {
+        $limite = $this->fechaLimiteReactivacion($user);
+        if (! $limite) {
+            return null;
+        }
+
+        return max(0, (int) ceil(now()->floatDiffInDays($limite, false)));
+    }
+
+    /**
+     * Determina si para el usuario ya venció el plazo de reactivación.
+     */
+    public function plazoReactivacionExpirado(?User $user = null): bool
+    {
+        $user = $user ?? auth()->user();
+        if (! $user || ! $this->deleted_at) {
+            return false;
+        }
+
+        $limite = $this->fechaLimiteReactivacion($user);
+
+        return $limite ? now()->greaterThan($limite) : false;
+    }
+
+    /**
+     * Determina si ya venció el plazo regular de 1 día hábil para Administradores.
+     */
+    public function plazoReactivacionAdminExpirado(): bool
+    {
+        if (! $this->deleted_at) {
+            return false;
+        }
+
+        return now()->greaterThan($this->deleted_at->copy()->addWeekdays(self::DIAS_HABILES_REACTIVACION_ADMIN));
+    }
+
+    /**
      * Determina si la asignación anulada es apta para ser reactivada.
      */
     public function puedeSerReactivadaPor(?User $user = null): bool
     {
         return $this->motivoNoReactivable($user) === null;
+    }
+
+    public function puedeReactivarse(?User $user = null): bool
+    {
+        return $this->puedeSerReactivadaPor($user);
     }
 
     /**
@@ -306,9 +464,109 @@ class Asignacion extends Model
      */
     public function evaluarReactivabilidad(?User $user = null, ?bool $tieneAsignacionActiva = null): void
     {
+        $user = $user ?? auth()->user();
+
         if (! $this->trashed()) {
             $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_NO_PERMITIDO;
             $this->motivo_no_reactivable_temp = 'Esta asignación se encuentra activa y no requiere reactivación.';
+
+            return;
+        }
+
+        if (! $user || ! $user->estaActivo() || ! $user->esAdministrador()) {
+            $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_NO_PERMITIDO;
+            $this->motivo_no_reactivable_temp = 'No tiene privilegios administrativos para reactivar esta asignación.';
+
+            return;
+        }
+
+        if ($this->plazoReactivacionExpirado($user)) {
+            $limite = $this->fechaLimiteReactivacion($user);
+            $plazo = $user->esSuperAdmin() ? '3 días hábiles (Superadministrador)' : '1 día hábil (Administrador)';
+            $limiteTexto = $limite ? $limite->format('d/m/Y H:i') : 'fecha límite';
+            $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_PLAZO_VENCIDO;
+            $this->motivo_no_reactivable_temp = "El plazo para reactivar esta asignación ha expirado ({$plazo}, venció el {$limiteTexto}).";
+
+            return;
+        }
+
+        // Si es acta múltiple o cuenta con detalles registrados
+        if ($this->esMultiple() || ($this->id_referencia === null && $this->detalles()->exists())) {
+            $detalles = $this->relationLoaded('detalles')
+                ? $this->detalles
+                : $this->detalles()->with(['dispositivo' => fn ($q) => $q->withTrashed(), 'mobiliario' => fn ($q) => $q->withTrashed()])->get();
+
+            if ($detalles->isEmpty()) {
+                $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_BIEN_INEXISTENTE;
+                $this->motivo_no_reactivable_temp = 'El acta múltiple no tiene bienes asociados registrados.';
+
+                return;
+            }
+
+            foreach ($detalles as $detalle) {
+                $itemDet = $detalle->bien;
+
+                if (! $itemDet || $itemDet->trashed()) {
+                    $etiqueta = $itemDet?->etiqueta ?? 'Sin etiqueta';
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_BIEN_INEXISTENTE;
+                    $this->motivo_no_reactivable_temp = "Uno de los bienes asociados ({$etiqueta}) ya no existe o fue dado de baja definitivamente.";
+
+                    return;
+                }
+
+                if ($itemDet->estaAsignado()) {
+                    $etiqueta = $itemDet->etiqueta ?? 'Sin etiqueta';
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_ASIGNACION_ACTIVA;
+                    $this->motivo_no_reactivable_temp = "El bien ({$etiqueta}) ya cuenta con una asignación activa en el inventario.";
+
+                    return;
+                }
+
+                if ($itemDet->estaEnMantenimiento()) {
+                    $etiqueta = $itemDet->etiqueta ?? 'Sin etiqueta';
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_EN_TALLER;
+                    $this->motivo_no_reactivable_temp = "El bien ({$etiqueta}) se encuentra actualmente en taller o mantenimiento activo.";
+
+                    return;
+                }
+
+                if (! $itemDet::esEstadoAsignable($itemDet->estado)) {
+                    $etiqueta = $itemDet->etiqueta ?? 'Sin etiqueta';
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_ESTADO_NO_ASIGNABLE;
+                    $this->motivo_no_reactivable_temp = "El bien ({$etiqueta}) se encuentra en un estado físico no asignable ({$itemDet->estado}).";
+
+                    return;
+                }
+            }
+
+            // Validar colaborador y compatibilidad de sede
+            if (! $this->es_area_comun && $this->empleado_id) {
+                $empleado = $this->relationLoaded('empleado')
+                    ? $this->empleado
+                    : Empleado::withTrashed()->find($this->empleado_id);
+
+                if (! $empleado || $empleado->trashed()) {
+                    $nombreColaborador = $this->destinatario_texto;
+                    $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_COLABORADOR_BAJA;
+                    $this->motivo_no_reactivable_temp = "El colaborador ({$nombreColaborador}) asociado a esta asignación fue dado de baja en la institución.";
+
+                    return;
+                }
+
+                foreach ($detalles as $detalle) {
+                    $itemDet = $detalle->bien;
+                    if ($itemDet && $itemDet->ubicacion !== $empleado->ubicacion) {
+                        $etiqueta = $itemDet->etiqueta ?? 'Sin etiqueta';
+                        $this->codigo_no_reactivable_temp = self::CODIGO_BLOQUEO_SEDE_DISTINTA;
+                        $this->motivo_no_reactivable_temp = "El bien ({$etiqueta}) pertenece a la Sede {$itemDet->ubicacion} y el colaborador a la Sede {$empleado->ubicacion}.";
+
+                        return;
+                    }
+                }
+            }
+
+            $this->codigo_no_reactivable_temp = '';
+            $this->motivo_no_reactivable_temp = '';
 
             return;
         }

@@ -39,24 +39,50 @@ class AsignacionController extends Controller
 
         // Determinar alcance de la consulta
         if ($estadoActa === 'anuladas') {
-            $query = Asignacion::onlyTrashed()->with(['anuladoPor', 'empleado', 'mobiliario', 'dispositivo']);
+            $query = Asignacion::onlyTrashed()->with(['anuladoPor', 'empleado', 'mobiliario', 'dispositivo', 'detalles.dispositivo', 'detalles.mobiliario', 'devoluciones']);
         } elseif ($estadoActa === 'todas') {
-            $query = Asignacion::withTrashed()->with(['anuladoPor', 'empleado', 'mobiliario', 'dispositivo']);
+            // Historial de asignaciones: Activas en custodia + Anuladas (excluye devueltas que pertenecen a Devoluciones)
+            $query = Asignacion::withTrashed()
+                ->where(function ($q) {
+                    $q->activas()
+                        ->orWhereNotNull('asignacions.deleted_at');
+                })
+                ->with(['anuladoPor', 'empleado', 'mobiliario', 'dispositivo', 'detalles.dispositivo', 'detalles.mobiliario', 'devoluciones']);
         } else {
-            $query = Asignacion::activas()->with(['empleado', 'mobiliario', 'dispositivo']);
+            $query = Asignacion::activas()->with(['empleado', 'mobiliario', 'dispositivo', 'detalles.dispositivo', 'detalles.mobiliario', 'devoluciones']);
         }
 
         // Filtro por tipo de bien
         if ($tipo && in_array($tipo, [Asignacion::TIPO_MOBILIARIO, Asignacion::TIPO_DISPOSITIVO], true)) {
-            $query->where('tipo', $tipo);
+            $query->where(function ($q) use ($tipo, $estadoActa): void {
+                $q->where('tipo', $tipo)
+                    ->orWhere(function ($sub) use ($tipo, $estadoActa): void {
+                        $sub->where('tipo', Asignacion::TIPO_MULTIPLE)
+                            ->whereHas('detalles', function ($d) use ($tipo, $estadoActa): void {
+                                $d->where('tipo', $tipo);
+                                if ($estadoActa === 'activas') {
+                                    $d->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                                }
+                            });
+                    });
+            });
         }
 
         // Filtro por sede institucional
         if ($sede && in_array($sede, Empleado::UBICACIONES, true)) {
-            $query->where(function ($q) use ($sede): void {
+            $query->where(function ($q) use ($sede, $estadoActa): void {
                 $q->whereHas('empleado', fn ($sub) => $sub->where('ubicacion', $sede))
                     ->orWhereHas('mobiliario', fn ($sub) => $sub->where('ubicacion', $sede))
-                    ->orWhereHas('dispositivo', fn ($sub) => $sub->where('ubicacion', $sede));
+                    ->orWhereHas('dispositivo', fn ($sub) => $sub->where('ubicacion', $sede))
+                    ->orWhereHas('detalles', function ($sub) use ($sede, $estadoActa): void {
+                        if ($estadoActa === 'activas') {
+                            $sub->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                        }
+                        $sub->where(function ($w) use ($sede): void {
+                            $w->whereHas('mobiliario', fn ($m) => $m->where('ubicacion', $sede))
+                                ->orWhereHas('dispositivo', fn ($d) => $d->where('ubicacion', $sede));
+                        });
+                    });
             });
         }
 
@@ -81,7 +107,7 @@ class AsignacionController extends Controller
             $buscarSafe = addcslashes($buscar, '%_\\');
             $buscarIdentidad = addcslashes(Empleado::normalizarIdentidad($buscar), '%_\\');
 
-            $query->where(function ($q) use ($buscarSafe, $buscarIdentidad): void {
+            $query->where(function ($q) use ($buscarSafe, $buscarIdentidad, $estadoActa): void {
                 $q->whereHas('empleado', function ($sub) use ($buscarSafe, $buscarIdentidad): void {
                     $sub->where('nombre_completo', 'like', "%{$buscarSafe}%")
                         ->orWhere('identidad', 'like', "%{$buscarSafe}%")
@@ -101,6 +127,21 @@ class AsignacionController extends Controller
                         $sub->where('etiqueta', 'like', "%{$buscarSafe}%")
                             ->orWhere('nombre', 'like', "%{$buscarSafe}%")
                             ->orWhere('n_serie', 'like', "%{$buscarSafe}%");
+                    })
+                    ->orWhereHas('detalles', function ($sub) use ($buscarSafe, $estadoActa): void {
+                        if ($estadoActa === 'activas') {
+                            $sub->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                        }
+                        $sub->where(function ($w) use ($buscarSafe): void {
+                            $w->whereHas('mobiliario', function ($m) use ($buscarSafe): void {
+                                $m->where('etiqueta', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('nombre', 'like', "%{$buscarSafe}%");
+                            })->orWhereHas('dispositivo', function ($d) use ($buscarSafe): void {
+                                $d->where('etiqueta', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('nombre', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('n_serie', 'like', "%{$buscarSafe}%");
+                            });
+                        });
                     });
             });
         }
@@ -128,6 +169,8 @@ class AsignacionController extends Controller
     {
         $tipo = $request->input('tipo');
         $buscar = trim((string) $request->input('buscar'));
+        // Este listado solo contiene actas anuladas; se fija el alcance para los filtros por detalle.
+        $estadoActa = 'anuladas';
         $totalAnuladas = Asignacion::onlyTrashed()->count();
 
         $query = Asignacion::onlyTrashed()->with([
@@ -135,10 +178,18 @@ class AsignacionController extends Controller
             'empleado',
             'mobiliario.mantenimientoActivo',
             'dispositivo.mantenimientoActivo',
+            'detalles.dispositivo.mantenimientoActivo',
+            'detalles.mobiliario.mantenimientoActivo',
         ]);
 
         if ($tipo && in_array($tipo, [Asignacion::TIPO_MOBILIARIO, Asignacion::TIPO_DISPOSITIVO], true)) {
-            $query->where('tipo', $tipo);
+            $query->where(function ($q) use ($tipo): void {
+                $q->where('tipo', $tipo)
+                    ->orWhere(function ($sub) use ($tipo): void {
+                        $sub->where('tipo', Asignacion::TIPO_MULTIPLE)
+                            ->whereHas('detalles', fn ($d) => $d->where('tipo', $tipo));
+                    });
+            });
         }
 
         $fechaInicio = rescue(fn () => $request->filled('fecha_inicio') ? $request->date('fecha_inicio') : null);
@@ -160,7 +211,7 @@ class AsignacionController extends Controller
             $buscarSafe = addcslashes($buscar, '%_\\');
             $buscarIdentidad = addcslashes(Empleado::normalizarIdentidad($buscar), '%_\\');
 
-            $query->where(function ($q) use ($buscarSafe, $buscarIdentidad): void {
+            $query->where(function ($q) use ($buscarSafe, $buscarIdentidad, $estadoActa): void {
                 $q->whereHas('empleado', function ($sub) use ($buscarSafe, $buscarIdentidad): void {
                     $sub->where('nombre_completo', 'like', "%{$buscarSafe}%")
                         ->orWhere('identidad', 'like', "%{$buscarSafe}%")
@@ -183,6 +234,21 @@ class AsignacionController extends Controller
                         $sub->where('etiqueta', 'like', "%{$buscarSafe}%")
                             ->orWhere('nombre', 'like', "%{$buscarSafe}%")
                             ->orWhere('n_serie', 'like', "%{$buscarSafe}%");
+                    })
+                    ->orWhereHas('detalles', function ($sub) use ($buscarSafe, $estadoActa): void {
+                        if ($estadoActa === 'activas') {
+                            $sub->where('estado_custodia', \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA);
+                        }
+                        $sub->where(function ($w) use ($buscarSafe): void {
+                            $w->whereHas('mobiliario', function ($m) use ($buscarSafe): void {
+                                $m->where('etiqueta', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('nombre', 'like', "%{$buscarSafe}%");
+                            })->orWhereHas('dispositivo', function ($d) use ($buscarSafe): void {
+                                $d->where('etiqueta', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('nombre', 'like', "%{$buscarSafe}%")
+                                    ->orWhere('n_serie', 'like', "%{$buscarSafe}%");
+                            });
+                        });
                     });
             });
         }
@@ -342,13 +408,19 @@ class AsignacionController extends Controller
     /**
      * Guardar nueva asignación.
      */
+    /**
+     * Guardar nueva asignación (soporta un solo bien o múltiples bienes en una misma acta).
+     */
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('admin');
 
         $validated = $request->validate([
-            'tipo' => ['required', 'string', Rule::in([Asignacion::TIPO_MOBILIARIO, Asignacion::TIPO_DISPOSITIVO])],
-            'id_referencia' => ['required', 'integer', 'min:1'],
+            'tipo' => ['nullable', 'string', Rule::in([Asignacion::TIPO_MOBILIARIO, Asignacion::TIPO_DISPOSITIVO])],
+            'id_referencia' => ['nullable', 'integer', 'min:1'],
+            'items' => ['nullable', 'array', 'min:1'],
+            'items.*.tipo' => ['required_with:items', 'string', Rule::in([Asignacion::TIPO_MOBILIARIO, Asignacion::TIPO_DISPOSITIVO])],
+            'items.*.id' => ['required_with:items', 'integer', 'min:1'],
             'destino' => ['required', 'string', Rule::in(['empleado', 'area_comun'])],
             'empleado_id' => [
                 Rule::requiredIf($request->input('destino') === 'empleado'),
@@ -360,8 +432,6 @@ class AsignacionController extends Controller
             'fecha_entrega' => ['required', 'date'],
             'entregado_por' => ['nullable', 'string', 'max:255'],
         ], [
-            'tipo.required' => 'Debe seleccionar si asignará mobiliario o un dispositivo.',
-            'id_referencia.required' => 'Debe seleccionar el artículo específico a asignar.',
             'destino.required' => 'Indique si el bien se asigna a un colaborador o a un área común.',
             'empleado_id.required_if' => 'Debe seleccionar al colaborador responsable del bien.',
             'empleado_id.exists' => 'El colaborador seleccionado no existe o se encuentra inactivo.',
@@ -369,6 +439,30 @@ class AsignacionController extends Controller
             'fecha_entrega.required' => 'La fecha de entrega es obligatoria.',
             'entregado_por.required' => 'Indique el nombre de la persona que entrega el bien.',
         ]);
+
+        // Construir la lista de bienes a procesar (compatible con items[] y con tipo/id_referencia unitario)
+        $itemsPayload = $request->input('items');
+        $listaItems = [];
+
+        if (is_array($itemsPayload) && count($itemsPayload) > 0) {
+            foreach ($itemsPayload as $it) {
+                if (! empty($it['tipo']) && ! empty($it['id'])) {
+                    $listaItems[] = [
+                        'tipo' => $it['tipo'],
+                        'id' => (int) $it['id'],
+                    ];
+                }
+            }
+        } elseif (! empty($validated['tipo']) && ! empty($validated['id_referencia'])) {
+            $listaItems[] = [
+                'tipo' => $validated['tipo'],
+                'id' => (int) $validated['id_referencia'],
+            ];
+        }
+
+        if (empty($listaItems)) {
+            return redirect()->back()->withInput()->with('error', 'Debe seleccionar al menos un bien para asignar.');
+        }
 
         $validated['entregado_por'] = Auth::user()->name;
 
@@ -381,53 +475,86 @@ class AsignacionController extends Controller
             $validated['area'] = $empleado->gerencia ?? $validated['area'];
         }
 
-        $errorMensaje = DB::transaction(function () use ($validated, $esAreaComun, $empleado): ?string {
-            $query = $validated['tipo'] === Asignacion::TIPO_MOBILIARIO
-                ? Mobiliario::query()
-                : Dispositivo::query();
+        $errorMensaje = null;
+        $asignacionIdCreada = null;
 
-            $item = $query->lockForUpdate()->find($validated['id_referencia']);
+        try {
+            DB::transaction(function () use ($validated, $esAreaComun, $empleado, $listaItems, &$asignacionIdCreada): void {
+                $bienesCargados = [];
 
-            if (! $item) {
-                return 'El bien seleccionado no existe en el inventario.';
-            }
+                // 1. Validar y bloquear cada bien antes de asignar
+                foreach ($listaItems as $it) {
+                    $query = $it['tipo'] === Asignacion::TIPO_MOBILIARIO
+                        ? Mobiliario::query()
+                        : Dispositivo::query();
 
-            if (! $esAreaComun && $empleado && $item->ubicacion !== $empleado->ubicacion) {
-                return "El bien seleccionado pertenece a la Sede {$item->ubicacion} y no puede asignarse a un colaborador de la Sede {$empleado->ubicacion}.";
-            }
+                    $item = $query->lockForUpdate()->find($it['id']);
 
-            if (! $item->puedeAsignarseA($validated['destino'])) {
-                if ($validated['destino'] === 'empleado' && $item->esEquipoAreaComun()) {
-                    return 'Este bien fue registrado para uso exclusivo en áreas comunes o infraestructura y no puede asignarse de forma individual a un colaborador.';
+                    if (! $item) {
+                        throw new \RuntimeException("El bien seleccionado ({$it['tipo']} #{$it['id']}) no existe en el inventario.");
+                    }
+
+                    if (! $esAreaComun && $empleado && $item->ubicacion !== $empleado->ubicacion) {
+                        throw new \RuntimeException("El bien {$item->etiqueta} ({$item->nombre}) pertenece a la Sede {$item->ubicacion} y no puede asignarse a un colaborador de la Sede {$empleado->ubicacion}.");
+                    }
+
+                    if (! $item->puedeAsignarseA($validated['destino'])) {
+                        if ($validated['destino'] === 'empleado' && $item->esEquipoAreaComun()) {
+                            throw new \RuntimeException("El bien {$item->etiqueta} ({$item->nombre}) fue registrado para uso exclusivo en áreas comunes o infraestructura.");
+                        }
+
+                        throw new \RuntimeException("El bien {$item->etiqueta} ({$item->nombre}) no está disponible para asignación.");
+                    }
+
+                    $bienesCargados[] = [
+                        'tipo' => $it['tipo'],
+                        'modelo' => $item,
+                    ];
                 }
 
-                return 'Este bien no está disponible para ser asignado (ya se encuentra asignado o su estado físico no lo permite).';
-            }
+                // 2. Crear cabecera del acta de asignación
+                $primerBien = $bienesCargados[0]['modelo'];
+                $esUnitario = count($bienesCargados) === 1;
 
-            Asignacion::create([
-                'tipo' => $validated['tipo'],
-                'id_referencia' => (int) $validated['id_referencia'],
-                'mobiliario_id' => $validated['tipo'] === Asignacion::TIPO_MOBILIARIO ? (int) $validated['id_referencia'] : null,
-                'dispositivo_id' => $validated['tipo'] === Asignacion::TIPO_DISPOSITIVO ? (int) $validated['id_referencia'] : null,
-                'es_area_comun' => $esAreaComun,
-                'empleado_id' => $esAreaComun ? null : (int) $validated['empleado_id'],
-                'area' => $validated['area'],
-                'observaciones' => $validated['observaciones'] ?? null,
-                'fecha_entrega' => $validated['fecha_entrega'],
-                'entregado_por' => $validated['entregado_por'],
-            ]);
+                $asignacion = Asignacion::create([
+                    'tipo' => $esUnitario ? $bienesCargados[0]['tipo'] : 'multiple',
+                    'id_referencia' => $esUnitario ? $primerBien->id : null,
+                    'mobiliario_id' => ($esUnitario && $bienesCargados[0]['tipo'] === Asignacion::TIPO_MOBILIARIO) ? $primerBien->id : null,
+                    'dispositivo_id' => ($esUnitario && $bienesCargados[0]['tipo'] === Asignacion::TIPO_DISPOSITIVO) ? $primerBien->id : null,
+                    'es_area_comun' => $esAreaComun,
+                    'empleado_id' => $esAreaComun ? null : (int) $validated['empleado_id'],
+                    'area' => $validated['area'],
+                    'observaciones' => $validated['observaciones'] ?? null,
+                    'fecha_entrega' => $validated['fecha_entrega'],
+                    'entregado_por' => $validated['entregado_por'],
+                ]);
 
-            $item->disponibilidad = $item::DISPONIBILIDAD_ASIGNADO;
-            $item->save();
+                $asignacionIdCreada = $asignacion->id;
 
-            return null;
-        });
+                // 3. Crear detalles y actualizar disponibilidad de cada bien
+                foreach ($bienesCargados as $b) {
+                    $m = $b['modelo'];
+                    $t = $b['tipo'];
 
-        if ($errorMensaje !== null) {
-            return redirect()->back()->withInput()->with('error', $errorMensaje);
+                    \App\Models\AsignacionDetalle::create([
+                        'asignacion_id' => $asignacion->id,
+                        'tipo' => $t,
+                        'dispositivo_id' => $t === Asignacion::TIPO_DISPOSITIVO ? $m->id : null,
+                        'mobiliario_id' => $t === Asignacion::TIPO_MOBILIARIO ? $m->id : null,
+                        'estado_entregado' => $m->estado,
+                        'estado_custodia' => \App\Models\AsignacionDetalle::CUSTODIA_EN_CUSTODIA,
+                    ]);
+
+                    $m->disponibilidad = $m::DISPONIBILIDAD_ASIGNADO;
+                    $m->save();
+                }
+            });
+        } catch (\Throwable $e) {
+            return redirect()->back()->withInput()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('asignaciones.index')->with('success', 'Asignación registrada correctamente.');
+        return redirect()->route('asignaciones.show', $asignacionIdCreada)
+            ->with('success', 'Acta de asignación registrada exitosamente.');
     }
 
     /**
@@ -440,11 +567,19 @@ class AsignacionController extends Controller
             'empleado',
             'mobiliario.mantenimientoActivo',
             'dispositivo.mantenimientoActivo',
+            'detalles.dispositivo.mantenimientoActivo',
+            'detalles.mobiliario.mantenimientoActivo',
+            'detalles.devolucionDetalle.devolucion',
+            'devoluciones.anuladoPor',
         ]);
 
         $item = $asignacion->tipo === Asignacion::TIPO_MOBILIARIO
             ? Mobiliario::withTrashed()->find($asignacion->id_referencia)
             : Dispositivo::withTrashed()->find($asignacion->id_referencia);
+
+        if (! $item && $asignacion->detalles->isNotEmpty()) {
+            $item = $asignacion->detalles->first()->bien;
+        }
 
         return view('asignaciones.show', compact('asignacion', 'item'));
     }
@@ -482,6 +617,37 @@ class AsignacionController extends Controller
 
             if ($asignacionBloqueada->devolucion()->exists()) {
                 return 'Acción denegada: No se puede anular una asignación que ya cuenta con un acta de devolución formal registrada.';
+            }
+
+            if ($asignacionBloqueada->esMultiple() || ($asignacionBloqueada->id_referencia === null && $asignacionBloqueada->detalles()->exists())) {
+                $detalles = $asignacionBloqueada->detalles()->get();
+                $bienes = [];
+                foreach ($detalles as $det) {
+                    $bien = $det->tipo === Asignacion::TIPO_MOBILIARIO
+                        ? Mobiliario::where('id', $det->mobiliario_id)->lockForUpdate()->first()
+                        : Dispositivo::where('id', $det->dispositivo_id)->lockForUpdate()->first();
+
+                    if ($bien && $bien->estaEnMantenimiento()) {
+                        $etiqueta = $bien->etiqueta ?? 'Sin etiqueta';
+
+                        return "Acción denegada: No se puede anular la asignación mientras el bien ({$etiqueta}) se encuentre en taller o mantenimiento activo.";
+                    }
+                    if ($bien) {
+                        $bienes[] = $bien;
+                    }
+                }
+
+                $asignacionBloqueada->motivo_anulacion = $validated['motivo_anulacion'];
+                $asignacionBloqueada->anulado_por_user_id = $request->user()->id;
+                $asignacionBloqueada->save();
+                $asignacionBloqueada->delete();
+
+                foreach ($bienes as $bien) {
+                    $bien->disponibilidad = $bien::calcularDisponibilidad($bien->estado, (bool) $asignacionBloqueada->es_area_comun, $bien->estaAsignado());
+                    $bien->save();
+                }
+
+                return null;
             }
 
             $item = $asignacionBloqueada->tipo === Asignacion::TIPO_MOBILIARIO
@@ -539,6 +705,87 @@ class AsignacionController extends Controller
                 return 'Esta asignación ya ha sido reactivada previamente o no existe.';
             }
 
+            if ($asignacion->plazoReactivacionExpirado($request->user())) {
+                return 'Acción denegada: '.$asignacion->motivoNoReactivable($request->user());
+            }
+
+            if ($asignacion->esMultiple() || ($asignacion->id_referencia === null && $asignacion->detalles()->exists())) {
+                $detalles = $asignacion->detalles()->with(['dispositivo', 'mobiliario'])->get();
+                if ($detalles->isEmpty()) {
+                    return 'No se puede reactivar: el acta múltiple no tiene bienes asociados registrados.';
+                }
+
+                $bienes = [];
+                foreach ($detalles as $det) {
+                    $bien = $det->tipo === Asignacion::TIPO_MOBILIARIO
+                        ? Mobiliario::withTrashed()->where('id', $det->mobiliario_id)->lockForUpdate()->first()
+                        : Dispositivo::withTrashed()->where('id', $det->dispositivo_id)->lockForUpdate()->first();
+
+                    if (! $bien || $bien->trashed()) {
+                        $etiqueta = $bien?->etiqueta ?? 'Sin etiqueta';
+
+                        return "No se puede reactivar: uno de los bienes asociados ({$etiqueta}) ya no existe o fue dado de baja definitivamente.";
+                    }
+
+                    if ($bien->estaAsignado()) {
+                        $etiqueta = $bien->etiqueta ?? 'Sin etiqueta';
+
+                        return "Acción denegada: El bien ({$etiqueta}) ya cuenta con una asignación activa en el inventario.";
+                    }
+
+                    if ($bien->estaEnMantenimiento()) {
+                        $etiqueta = $bien->etiqueta ?? 'Sin etiqueta';
+
+                        return "Acción denegada: El bien ({$etiqueta}) se encuentra actualmente en taller o mantenimiento activo.";
+                    }
+
+                    if (! $bien::esEstadoAsignable($bien->estado)) {
+                        $etiqueta = $bien->etiqueta ?? 'Sin etiqueta';
+
+                        return "Acción denegada: El bien ({$etiqueta}) se encuentra en un estado físico no asignable ({$bien->estado}).";
+                    }
+
+                    $bienes[] = $bien;
+                }
+
+                if (! $asignacion->es_area_comun && $asignacion->empleado_id) {
+                    $empleado = Empleado::withTrashed()->where('id', $asignacion->empleado_id)->lockForUpdate()->first();
+                    if (! $empleado || $empleado->trashed()) {
+                        return 'Acción denegada: El colaborador asociado a esta asignación fue dado de baja en la institución.';
+                    }
+                    foreach ($bienes as $bien) {
+                        if ($bien->ubicacion !== $empleado->ubicacion) {
+                            $etiqueta = $bien->etiqueta ?? 'Sin etiqueta';
+
+                            return "Acción denegada: El bien ({$etiqueta}) pertenece a la Sede {$bien->ubicacion} y el colaborador a la Sede {$empleado->ubicacion}.";
+                        }
+                    }
+                    $asignacion->setRelation('empleado', $empleado);
+                }
+
+                $motivo = $asignacion->motivoNoReactivable($request->user());
+                if ($motivo) {
+                    return 'Acción denegada: '.$motivo;
+                }
+
+                $adminName = Auth::user()?->name ?? 'Administración';
+                $anuladoPorName = $asignacion->anuladoPor?->name ?? 'Administración';
+                $fechaReactivacion = now()->format('d/m/Y h:i A');
+                $notaReactivacion = "[Reactivación {$fechaReactivacion} por {$adminName}]: Acta reactivada tras haber sido anulada previamente por {$anuladoPorName}.";
+                $asignacion->observaciones = trim(($asignacion->observaciones ?? '')."\n".$notaReactivacion);
+                $asignacion->motivo_anulacion = null;
+                $asignacion->anulado_por_user_id = null;
+                $asignacion->save();
+                $asignacion->restore();
+
+                foreach ($bienes as $bien) {
+                    $bien->disponibilidad = $bien::DISPONIBILIDAD_ASIGNADO;
+                    $bien->save();
+                }
+
+                return null;
+            }
+
             $item = $asignacion->tipo === Asignacion::TIPO_MOBILIARIO
                 ? Mobiliario::where('id', $asignacion->id_referencia)->lockForUpdate()->first()
                 : Dispositivo::where('id', $asignacion->id_referencia)->lockForUpdate()->first();
@@ -590,9 +837,19 @@ class AsignacionController extends Controller
      */
     public function pdf(Asignacion $asignacion)
     {
+        $asignacion->load([
+            'empleado',
+            'detalles.dispositivo',
+            'detalles.mobiliario',
+        ]);
+
         $item = $asignacion->tipo === Asignacion::TIPO_MOBILIARIO
             ? Mobiliario::withTrashed()->find($asignacion->id_referencia)
             : Dispositivo::withTrashed()->find($asignacion->id_referencia);
+
+        if (! $item && $asignacion->detalles->isNotEmpty()) {
+            $item = $asignacion->detalles->first()->bien;
+        }
 
         $pdf = Pdf::loadView('asignaciones.acta_pdf', compact('asignacion', 'item'));
 

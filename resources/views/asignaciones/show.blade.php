@@ -21,15 +21,20 @@
                             <i class="fas fa-ban text-xs text-rose-500" aria-hidden="true"></i>
                             Asignación Anulada
                         </span>
-                    @elseif ($asignacion->devolucion)
+                    @elseif ($asignacion->totalEnCustodia() === 0)
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
                             <i class="fas fa-check text-xs text-gray-500" aria-hidden="true"></i>
                             Devuelto (Concluido)
                         </span>
+                    @elseif ($asignacion->totalDevueltos() > 0)
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                            Parcialmente Devuelto ({{ $asignacion->totalEnCustodia() }} en custodia / {{ $asignacion->totalDevueltos() }} devuelto{{ $asignacion->totalDevueltos() > 1 ? 's' : '' }})
+                        </span>
                     @else
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
                             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            Asignación Activa
+                            Asignación Activa ({{ $asignacion->totalEnCustodia() }} {{ $asignacion->totalEnCustodia() === 1 ? 'bien' : 'bienes' }})
                         </span>
                     @endif
                 </div>
@@ -43,15 +48,25 @@
                     <i class="fas fa-file-pdf text-brand-gold text-xs" aria-hidden="true"></i>
                     Descargar Acta PDF
                 </a>
-                @if (! $asignacion->trashed() && ! $asignacion->devolucion)
+                @if (! $asignacion->trashed() && $asignacion->totalEnCustodia() > 0)
                     @can('admin')
-                        <a href="{{ route('devoluciones.create', ['asignacion_id' => $asignacion->id]) }}"
+                        <a href="{{ route('devoluciones.create', ['asignacion_id' => $asignacion->id, 'from' => 'asignaciones_show']) }}"
                             class="inline-flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
                             <i class="fas fa-undo text-xs" aria-hidden="true"></i>
-                            Devolver Bien
+                            Devolver Bienes ({{ $asignacion->totalEnCustodia() }})
                         </a>
                     @endcan
                 @endif
+
+                @php
+                    $volverUrl = \App\Support\SmartBack::url($asignacion->trashed() ? route('asignaciones.bajas') : route('asignaciones.index'));
+                    $volverLabel = \App\Support\SmartBack::label($volverUrl, 'Volver');
+                @endphp
+                <a href="{{ $volverUrl }}"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 transition">
+                    <i class="fas fa-arrow-left text-[10px]" aria-hidden="true"></i>
+                    <span>{{ $volverLabel }}</span>
+                </a>
             </div>
         </div>
 
@@ -78,11 +93,20 @@
                         @php
                             $motivoNoReactivable = $asignacion->motivoNoReactivable(auth()->user());
                         @endphp
-                        <button type="button" id="btn-reactivar-asignacion"
-                            data-motivo-bloqueo="{{ $motivoNoReactivable ?? '' }}"
-                            class="shrink-0 px-3 py-2 bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold rounded-lg shadow-sm transition">
-                            <i class="fas fa-redo-alt mr-1"></i> Reactivar Asignación
-                        </button>
+                        @if ($motivoNoReactivable)
+                            <span class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 bg-rose-100/90 text-rose-800 text-xs font-semibold rounded-lg border border-rose-300 cursor-not-allowed select-none max-w-sm text-center"
+                                title="{{ $motivoNoReactivable }}">
+                                <i class="fas fa-lock text-xs"></i>
+                                <span>{{ $motivoNoReactivable }}</span>
+                            </span>
+                        @else
+                            <button type="button" id="btn-reactivar-asignacion"
+                                data-es-superadmin="{{ auth()->user()?->esSuperAdmin() ? '1' : '0' }}"
+                                data-plazo-admin-vencido="{{ $asignacion->plazoReactivacionAdminExpirado() ? '1' : '0' }}"
+                                class="shrink-0 px-3 py-2 bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+                                <i class="fas fa-redo-alt mr-1"></i> Reactivar Asignación
+                            </button>
+                        @endif
                     @endcan
                 </div>
             </div>
@@ -147,41 +171,166 @@
                     @endif
                 </div>
 
-                {{-- Ficha del Bien Asignado --}}
-                <div class="p-4 rounded-xl border border-gray-200 bg-gray-50/50">
-                    <p class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-3">Información del Bien Entregado</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <p class="text-xs text-gray-500">Descripción / Nombre del Bien</p>
-                            <p class="text-sm font-bold text-gray-900 mt-0.5">{{ $item->nombre ?? 'N/A' }}</p>
-                        </div>
-                        <div>
-                            <p class="text-xs text-gray-500">Etiqueta de Inventario CCISur</p>
-                            <p class="font-mono text-sm font-bold text-brand-navy mt-0.5">{{ $item->etiqueta ?? 'Sin etiqueta' }}</p>
-                        </div>
-                        <div>
-                            <p class="text-xs text-gray-500">Tipo de Bien</p>
-                            <p class="text-xs font-semibold text-gray-800 capitalize mt-0.5">
-                                <i class="{{ $asignacion->tipo === 'dispositivo' ? 'fas fa-laptop text-blue-600' : 'fas fa-chair text-amber-600' }} mr-1" aria-hidden="true"></i>
-                                {{ $asignacion->tipo }}
-                            </p>
-                        </div>
-                        <div>
-                            <p class="text-xs text-gray-500">Estado Físico Registrado</p>
-                            <p class="text-xs font-semibold text-gray-800 mt-0.5">{{ $item->estado ?? 'No disponible' }}</p>
-                        </div>
-                        @if ($asignacion->tipo === 'dispositivo' && $item)
-                            <div>
-                                <p class="text-xs text-gray-500">Número de Serie</p>
-                                <p class="font-mono text-xs font-bold text-gray-900 mt-0.5">{{ $item->n_serie ?: 'No aplica / No registrado' }}</p>
-                            </div>
-                            <div>
-                                <p class="text-xs text-gray-500">Marca / Modelo</p>
-                                <p class="text-xs font-medium text-gray-800 mt-0.5">{{ $item->marca ?? '---' }} {{ !empty($item->modelo) ? '/ '.$item->modelo : '' }}</p>
-                            </div>
-                        @endif
+                {{-- Ficha de los Bienes Asignados (Soporte Múltiple y Unitario) --}}
+                <div class="p-4 rounded-xl border border-gray-200 bg-gray-50/50 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-bold uppercase tracking-wider text-gray-500">
+                            Bienes Entregados en esta Acta ({{ $asignacion->detalles->count() > 0 ? $asignacion->detalles->count() : 1 }})
+                        </p>
+                        <span class="text-xs text-gray-500 font-medium">
+                            <span class="font-bold text-emerald-700">{{ $asignacion->totalEnCustodia() }}</span> en custodia &bull;
+                            <span class="font-bold text-gray-600">{{ $asignacion->totalDevueltos() }}</span> devuelto(s)
+                        </span>
                     </div>
+
+                    @if ($asignacion->detalles->isNotEmpty())
+                        <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+                            <table class="min-w-full divide-y divide-gray-200 text-left text-xs">
+                                <thead class="bg-gray-50 text-gray-600 font-bold uppercase tracking-wider text-[11px]">
+                                    <tr>
+                                        <th class="px-3.5 py-2.5 w-10 text-center">#</th>
+                                        <th class="px-3.5 py-2.5">Código / Etiqueta</th>
+                                        <th class="px-3.5 py-2.5">Bien / Descripción</th>
+                                        <th class="px-3.5 py-2.5">Tipo</th>
+                                        <th class="px-3.5 py-2.5">Serie / Modelo</th>
+                                        <th class="px-3.5 py-2.5 text-center">Estado Entregado</th>
+                                        <th class="px-3.5 py-2.5 text-center">Custodia Actual</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200">
+                                    @foreach ($asignacion->detalles as $idx => $det)
+                                        @php
+                                            $b = $det->bien;
+                                        @endphp
+                                        <tr class="hover:bg-gray-50/80 transition">
+                                            <td class="px-3.5 py-2.5 text-center font-mono font-medium text-gray-500">
+                                                {{ $idx + 1 }}
+                                            </td>
+                                            <td class="px-3.5 py-2.5 font-mono font-bold text-brand-navy">
+                                                {{ $b?->etiqueta ?? 'Sin etiqueta' }}
+                                            </td>
+                                            <td class="px-3.5 py-2.5">
+                                                <div class="font-bold text-gray-900">{{ $b?->nombre ?? 'N/A' }}</div>
+                                                <div class="text-[11px] text-gray-400">Sede {{ $b?->ubicacion ?? 'Choluteca' }}</div>
+                                                @if ($det->tipo === 'dispositivo' && $b && !empty($b->especificaciones_texto))
+                                                    <div class="text-[11px] text-slate-600 mt-1 flex items-start gap-1 font-sans">
+                                                        <i class="fas fa-microchip text-[10px] text-slate-400 mt-0.5 shrink-0" aria-hidden="true"></i>
+                                                        <span>{{ $b->especificaciones_texto }}</span>
+                                                    </div>
+                                                @endif
+                                            </td>
+                                            <td class="px-3.5 py-2.5 whitespace-nowrap">
+                                                @if ($det->tipo === 'dispositivo')
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                                                        <i class="fas fa-laptop text-[9px]"></i> Dispositivo
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                                        <i class="fas fa-chair text-[9px]"></i> Mobiliario
+                                                    </span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3.5 py-2.5">
+                                                @if ($det->tipo === 'dispositivo' && $b)
+                                                    <div class="font-mono text-[11px] text-gray-700">{{ $b->n_serie ? 'S/N: '.$b->n_serie : 'Sin S/N' }}</div>
+                                                    <div class="text-[11px] text-gray-500">{{ $b->marca ?? '' }} {{ $b->modelo ? '/ '.$b->modelo : '' }}</div>
+                                                @else
+                                                    <span class="text-gray-400">---</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3.5 py-2.5 text-center">
+                                                <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-700">
+                                                    {{ $det->estado_entregado }}
+                                                </span>
+                                            </td>
+                                            <td class="px-3.5 py-2.5 text-center whitespace-nowrap">
+                                                @if ($det->estado_custodia === 'en_custodia')
+                                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                                        En Custodia Activa
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700 border border-gray-300">
+                                                        <i class="fas fa-check text-[9px]"></i>
+                                                        Devuelto
+                                                    </span>
+                                                    @if ($det->devolucionDetalle?->devolucion_id)
+                                                        <a href="{{ route('devoluciones.show', $det->devolucionDetalle->devolucion_id) }}"
+                                                            class="block text-[10px] font-semibold text-brand-navy hover:underline mt-0.5">
+                                                            Acta #{{ $det->devolucionDetalle->devolucion_id }}
+                                                        </a>
+                                                    @endif
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        {{-- Fallback unitario histórico --}}
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <p class="text-xs text-gray-500">Descripción / Nombre del Bien</p>
+                                <p class="text-sm font-bold text-gray-900 mt-0.5">{{ $item->nombre ?? 'N/A' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-xs text-gray-500">Etiqueta de Inventario CCISur</p>
+                                <p class="font-mono text-sm font-bold text-brand-navy mt-0.5">{{ $item->etiqueta ?? 'Sin etiqueta' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-xs text-gray-500">Tipo de Bien</p>
+                                <p class="text-xs font-semibold text-gray-800 capitalize mt-0.5">
+                                    <i class="{{ $asignacion->tipo === 'dispositivo' ? 'fas fa-laptop text-blue-600' : 'fas fa-chair text-amber-600' }} mr-1" aria-hidden="true"></i>
+                                    {{ $asignacion->tipo }}
+                                </p>
+                            </div>
+                            <div>
+                                <p class="text-xs text-gray-500">Estado Físico Registrado</p>
+                                <p class="text-xs font-semibold text-gray-800 mt-0.5">{{ $item->estado ?? 'No disponible' }}</p>
+                            </div>
+                            @if ($asignacion->tipo === 'dispositivo' && $item && !empty($item->especificaciones_texto))
+                                <div class="sm:col-span-2 pt-2 border-t border-gray-100">
+                                    <p class="text-xs text-gray-500">Especificaciones Técnicas</p>
+                                    <p class="text-xs font-semibold text-slate-700 mt-0.5 flex items-start gap-1">
+                                        <i class="fas fa-microchip text-[10px] text-slate-400 mt-0.5 shrink-0" aria-hidden="true"></i>
+                                        <span>{{ $item->especificaciones_texto }}</span>
+                                    </p>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
                 </div>
+
+                {{-- Devoluciones Formales Asociadas a esta Asignación --}}
+                @if ($asignacion->devoluciones->isNotEmpty())
+                    <div class="p-4 rounded-xl border border-gray-200 bg-gray-50/50 space-y-2">
+                        <p class="text-xs font-bold uppercase tracking-wider text-gray-500">
+                            Actas de Devolución Asociadas ({{ $asignacion->devoluciones->count() }})
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            @foreach ($asignacion->devoluciones as $dev)
+                                <div class="p-3 bg-white rounded-lg border border-gray-200 shadow-2xs flex items-center justify-between">
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-mono text-xs font-bold text-brand-navy">DEV-INV-{{ $dev->fecha_devolucion?->format('Y') }}-{{ str_pad($dev->id, 4, '0', STR_PAD_LEFT) }}</span>
+                                            <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-gray-100 text-gray-700">
+                                                {{ $dev->totalBienesDevueltos() }} bien(es)
+                                            </span>
+                                        </div>
+                                        <p class="text-[11px] text-gray-500 mt-0.5">
+                                            Fecha: <strong>{{ $dev->fecha_devolucion?->format('d/m/Y') }}</strong> &bull; Recibió: {{ $dev->recibido_por }}
+                                        </p>
+                                    </div>
+                                    <a href="{{ route('devoluciones.show', $dev->id) }}"
+                                        class="px-2.5 py-1 text-xs font-semibold text-brand-navy bg-brand-navy-50 hover:bg-brand-navy hover:text-white rounded-lg border border-brand-navy/20 transition">
+                                        Ver Acta &rarr;
+                                    </a>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
 
                 {{-- Datos de Entrega y Trazabilidad --}}
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-gray-100 pt-4">
@@ -254,33 +403,42 @@
                 const btn = document.getElementById('btn-reactivar-asignacion');
                 if (btn) {
                     btn.addEventListener('click', () => {
-                        const motivoBloqueo = btn.getAttribute('data-motivo-bloqueo');
-                        if (motivoBloqueo) {
-                            Swal.fire({
-                                title: 'No se puede reactivar la asignación',
-                                text: motivoBloqueo,
-                                icon: 'warning',
-                                confirmButtonColor: '#002855',
-                                confirmButtonText: 'Entendido',
-                                customClass: {
-                                    confirmButton: 'rounded-lg text-xs font-semibold px-4 py-2'
-                                }
-                            });
-                            return;
+                        const esSuperAdmin = btn.getAttribute('data-es-superadmin') === '1';
+                        const plazoAdminVencido = btn.getAttribute('data-plazo-admin-vencido') === '1';
+
+                        let avisoEspecial = '';
+                        if (esSuperAdmin && plazoAdminVencido) {
+                            avisoEspecial = `
+                                <div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg p-2.5 mb-3 text-left flex items-start gap-2">
+                                    <i class="fas fa-shield-alt text-amber-600 mt-0.5"></i>
+                                    <span><strong>Autorización de Superadministrador:</strong> Esta asignación superó el plazo regular de 1 día hábil para Administradores. Como Superadministrador, usted cuenta con hasta 3 días hábiles para autorizar la reactivación con su contraseña.</span>
+                                </div>
+                            `;
                         }
 
                         Swal.fire({
                             title: '¿Reactivar esta Asignación?',
-                            text: 'Al reactivar el acta, el bien asociado volverá a quedar Asignado a su custodio anterior.',
+                            html: `
+                                ${avisoEspecial}
+                                <p class="text-sm text-gray-600 mb-3">
+                                    Al reactivar el acta, el bien volverá a quedar asignado a su custodio anterior en el inventario activo.
+                                </p>
+                                <div class="text-left mt-3">
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">
+                                        Ingrese su contraseña de usuario para autorizar <span class="text-red-500">*</span>:
+                                    </label>
+                                    <input type="password" id="swal-password-reactivar-asig" class="w-full text-xs p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-gold focus:border-brand-navy" placeholder="Su contraseña actual de sesión...">
+                                </div>
+                            `,
                             icon: 'question',
-                            input: 'password',
-                            inputPlaceholder: 'Ingrese su contraseña de usuario...',
                             showCancelButton: true,
                             confirmButtonText: 'Sí, Reactivar Asignación',
                             cancelButtonText: 'Cancelar',
                             confirmButtonColor: '#002855',
                             cancelButtonColor: '#6B7280',
-                            preConfirm: (password) => {
+                            focusConfirm: false,
+                            preConfirm: () => {
+                                const password = document.getElementById('swal-password-reactivar-asig')?.value;
                                 if (!password) {
                                     Swal.showValidationMessage('Debe ingresar su contraseña para autorizar la reactivación.');
                                     return false;
