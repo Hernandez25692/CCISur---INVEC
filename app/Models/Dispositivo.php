@@ -211,6 +211,15 @@ class Dispositivo extends Model
 
     public static function marcasDisponibles(): array
     {
+        $desdeCatalogo = CatalogoSistema::activosPorGrupo(CatalogoSistema::GRUPO_MARCA);
+        $inactivas = CatalogoSistema::clavesInactivasPorGrupo(CatalogoSistema::GRUPO_MARCA);
+
+        if ($desdeCatalogo !== null) {
+            $base = $desdeCatalogo;
+        } else {
+            $base = self::MARCAS_COMUNES;
+        }
+
         try {
             $enBd = self::withTrashed()
                 ->whereNotNull('marca')
@@ -223,14 +232,17 @@ class Dispositivo extends Model
         }
 
         $marcasMap = [];
-        foreach (array_merge(self::MARCAS_COMUNES, $enBd) as $m) {
+        foreach (array_merge($base, $enBd) as $m) {
             $mTrim = trim($m);
             if ($mTrim === '') {
                 continue;
             }
-            $lower = mb_strtolower($mTrim);
-            if (! isset($marcasMap[$lower])) {
-                $marcasMap[$lower] = $mTrim;
+            $clave = CatalogoSistema::normalizarClave($mTrim);
+            if (isset($inactivas[$clave])) {
+                continue;
+            }
+            if (! isset($marcasMap[$clave])) {
+                $marcasMap[$clave] = $mTrim;
             }
         }
 
@@ -267,6 +279,10 @@ class Dispositivo extends Model
 
     public static function tiposDisponibles(): array
     {
+        $desdeCatalogo = CatalogoSistema::activosPorGrupo(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO);
+        $inactivas = CatalogoSistema::clavesInactivasPorGrupo(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO);
+        $base = $desdeCatalogo ?? self::TIPOS;
+
         try {
             $enBd = self::withTrashed()
                 ->whereNotNull('tipo')
@@ -280,14 +296,17 @@ class Dispositivo extends Model
         }
 
         $tiposMap = [];
-        foreach (array_merge(self::TIPOS, $enBd) as $t) {
+        foreach (array_merge($base, $enBd) as $t) {
             $tTrim = trim($t);
             if ($tTrim === '') {
                 continue;
             }
-            $lower = mb_strtolower($tTrim);
-            if (! isset($tiposMap[$lower])) {
-                $tiposMap[$lower] = $tTrim;
+            $clave = CatalogoSistema::normalizarClave($tTrim);
+            if (isset($inactivas[$clave])) {
+                continue;
+            }
+            if (! isset($tiposMap[$clave])) {
+                $tiposMap[$clave] = $tTrim;
             }
         }
 
@@ -366,7 +385,7 @@ class Dispositivo extends Model
             return true;
         }
 
-        return ! in_array($tipo, self::TIPOS_SERIE_OPCIONAL, true);
+        return ! in_array($tipo, CatalogoSistema::tiposSerieOpcional(), true);
     }
 
     /**
@@ -515,6 +534,30 @@ class Dispositivo extends Model
         // Especificaciones de UPS
         if (! empty($esp['capacidad_ups'])) {
             $partes[] = $esp['capacidad_ups'];
+        }
+
+        // Especificaciones dinámicas configuradas desde Catálogos del Sistema
+        $clavesBase = [
+            'procesador', 'ram', 'almacenamiento', 'sistema_operativo',
+            'puertos_red', 'velocidad_red', 'poe', 'gestion_red',
+            'tamano_pantalla', 'conectores_pantalla',
+            'tecnologia_impresion', 'conectividad_impresion',
+            'capacidad_ups', 'notas_tecnicas',
+        ];
+        $etiquetasDinamicas = null;
+        foreach ($esp as $clave => $valor) {
+            if (in_array((string) $clave, $clavesBase, true)) {
+                continue;
+            }
+            $valLimpio = trim((string) $valor);
+            if ($valLimpio === '') {
+                continue;
+            }
+            if ($etiquetasDinamicas === null) {
+                $etiquetasDinamicas = CatalogoSistema::etiquetasEspecificaciones(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO);
+            }
+            $label = $etiquetasDinamicas[$clave] ?? ucfirst(str_replace('_', ' ', (string) $clave));
+            $partes[] = "{$label}: {$valLimpio}";
         }
 
         // NOTA: 'notas_tecnicas' se excluye intencionalmente de este resumen para mantener

@@ -31,6 +31,10 @@ class Mobiliario extends Model
 
     public static function tiposDisponibles(): array
     {
+        $desdeCatalogo = CatalogoSistema::activosPorGrupo(CatalogoSistema::GRUPO_TIPO_MOBILIARIO);
+        $inactivas = CatalogoSistema::clavesInactivasPorGrupo(CatalogoSistema::GRUPO_TIPO_MOBILIARIO);
+        $base = $desdeCatalogo ?? self::TIPOS;
+
         try {
             $enBd = self::withTrashed()
                 ->whereNotNull('tipo')
@@ -44,14 +48,17 @@ class Mobiliario extends Model
         }
 
         $tiposMap = [];
-        foreach (array_merge(self::TIPOS, $enBd) as $t) {
+        foreach (array_merge($base, $enBd) as $t) {
             $tTrim = trim($t);
             if ($tTrim === '') {
                 continue;
             }
-            $lower = mb_strtolower($tTrim);
-            if (! isset($tiposMap[$lower])) {
-                $tiposMap[$lower] = $tTrim;
+            $clave = CatalogoSistema::normalizarClave($tTrim);
+            if (isset($inactivas[$clave])) {
+                continue;
+            }
+            if (! isset($tiposMap[$clave])) {
+                $tiposMap[$clave] = $tTrim;
             }
         }
 
@@ -108,6 +115,7 @@ class Mobiliario extends Model
         'ubicacion',
         'estado',
         'disponibilidad',
+        'especificaciones',
         'fecha_registro',
         'etiqueta',
         'motivo_baja',
@@ -117,7 +125,35 @@ class Mobiliario extends Model
 
     protected $casts = [
         'fecha_registro' => 'date',
+        'especificaciones' => 'array',
     ];
+
+    public function getEspecificacionesTextoAttribute(): ?string
+    {
+        $esp = $this->especificaciones;
+        if (! is_array($esp) || empty($esp)) {
+            return null;
+        }
+
+        $etiquetas = CatalogoSistema::etiquetasEspecificaciones(CatalogoSistema::GRUPO_TIPO_MOBILIARIO);
+        $partes = [];
+
+        foreach ($esp as $clave => $valor) {
+            $val = trim((string) $valor);
+            if ($val === '') {
+                continue;
+            }
+            $label = $etiquetas[$clave] ?? ucfirst(str_replace('_', ' ', (string) $clave));
+            $partes[] = "{$label}: {$val}";
+        }
+
+        return empty($partes) ? null : implode(' · ', $partes);
+    }
+
+    public function getTieneEspecificacionesAttribute(): bool
+    {
+        return ! empty($this->especificaciones_texto);
+    }
 
     public function mantenimientos(): HasMany
     {

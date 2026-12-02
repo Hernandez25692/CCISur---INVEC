@@ -83,7 +83,7 @@
                     <select name="gerencia" id="gerencia" required
                         class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold @error('gerencia') border-red-500 @enderror">
                         <option value="">-- Seleccionar gerencia --</option>
-                        @foreach (\App\Models\Empleado::GERENCIAS as $gerencia)
+                        @foreach (array_values(array_unique(array_merge(\App\Models\Empleado::gerenciasDisponibles(), array_filter([$empleado->gerencia])))) as $gerencia)
                             <option value="{{ $gerencia }}" @selected(old('gerencia', $empleado->gerencia) === $gerencia)>
                                 {{ $gerencia }}
                             </option>

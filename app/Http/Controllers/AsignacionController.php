@@ -481,6 +481,7 @@ class AsignacionController extends Controller
             if ($validated['area'] === '') {
                 return redirect()->back()->withInput()->with('error', 'Debe seleccionar o registrar un espacio común válido.');
             }
+            \App\Models\CatalogoSistema::registrarSiNoExiste(\App\Models\CatalogoSistema::GRUPO_ESPACIO_COMUN, $validated['area']);
         }
 
         $errorMensaje = null;

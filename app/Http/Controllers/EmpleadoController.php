@@ -85,7 +85,7 @@ class EmpleadoController extends Controller
         $validated = $request->validate([
             'identidad' => ['required', 'string', 'regex:/^\d{13}$/', Rule::unique('empleados', 'identidad')],
             'nombre_completo' => ['required', 'string', 'max:255'],
-            'gerencia' => ['required', Rule::in(Empleado::GERENCIAS)],
+            'gerencia' => ['required', Rule::in(Empleado::gerenciasDisponibles())],
             'ubicacion' => ['required', Rule::in(Empleado::UBICACIONES)],
         ], [
             'identidad.required' => 'El número de identidad (DNI) es obligatorio.',
@@ -170,7 +170,7 @@ class EmpleadoController extends Controller
                 Rule::unique('empleados', 'identidad')->ignore($empleado->id),
             ],
             'nombre_completo' => ['required', 'string', 'max:255'],
-            'gerencia' => ['required', Rule::in(Empleado::GERENCIAS)],
+            'gerencia' => ['required', Rule::in(array_values(array_unique(array_merge(Empleado::gerenciasDisponibles(), array_filter([$empleado->gerencia])))))],
             'ubicacion' => [$tieneAsignacionActiva ? 'nullable' : 'required', Rule::in(Empleado::UBICACIONES)],
         ], [
             'identidad.required' => 'El número de identidad (DNI) es obligatorio.',

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AlertaReactivacionController;
 use App\Http\Controllers\AsignacionController;
 use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\CatalogoSistemaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DevolucionController;
 use App\Http\Controllers\DispositivoController;
@@ -54,10 +55,21 @@ Route::middleware(['auth'])->group(function () {
     // Establecer contraseña obligatoria de primer inicio de sesión
     Route::post('/primer-cambio-password', [PasswordController::class, 'primerCambioPassword'])->name('primer-cambio-password');
 
-    // Gestión de usuarios del sistema (exclusivo para el Superadministrador)
+    // Gestión de usuarios y catálogos del sistema (exclusivo para el Superadministrador)
     Route::middleware(['can:superadmin'])->group(function () {
         Route::patch('/usuarios/{usuario}/toggle-activo', [UserController::class, 'toggleActivo'])->name('usuarios.toggle-activo');
         Route::resource('usuarios', UserController::class)->except(['show', 'destroy']);
+
+        Route::get('/catalogos', [CatalogoSistemaController::class, 'index'])->name('catalogos.index');
+        Route::get('/catalogos/{grupo}', [CatalogoSistemaController::class, 'show'])
+            ->where('grupo', '[a-z_]+')
+            ->name('catalogos.show');
+        Route::post('/catalogos/{grupo}', [CatalogoSistemaController::class, 'store'])
+            ->where('grupo', '[a-z_]+')
+            ->name('catalogos.store');
+        Route::put('/catalogos/item/{catalogo}', [CatalogoSistemaController::class, 'update'])->name('catalogos.update');
+        Route::patch('/catalogos/item/{catalogo}/toggle-activo', [CatalogoSistemaController::class, 'toggleActivo'])->name('catalogos.toggle-activo');
+        Route::delete('/catalogos/item/{catalogo}', [CatalogoSistemaController::class, 'destroy'])->name('catalogos.destroy');
     });
 
     // CRUD de recursos

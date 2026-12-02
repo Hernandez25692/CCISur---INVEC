@@ -64,7 +64,7 @@
                         <select id="filtro_gerencia" name="gerencia"
                             class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
                             <option value="">Todas</option>
-                            @foreach (\App\Models\Empleado::GERENCIAS as $gerencia)
+                            @foreach (\App\Models\Empleado::gerenciasDisponibles() as $gerencia)
                                 <option value="{{ $gerencia }}" @selected(request('gerencia') === $gerencia)>{{ $gerencia }}</option>
                             @endforeach
                         </select>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\MobiliarioExport;
+use App\Models\CatalogoSistema;
 use App\Models\MantenimientoMobiliario;
 use App\Models\Mobiliario;
 use App\Support\SmartBack;
@@ -106,11 +107,12 @@ class MobiliarioController extends Controller
         Gate::authorize('admin');
 
         $tipos = Mobiliario::tiposDisponibles();
+        $especificacionesPorTipo = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_MOBILIARIO);
         $duplicarDe = $request->filled('duplicar')
             ? Mobiliario::withTrashed()->find((int) $request->query('duplicar'))
             : null;
 
-        return view('mobiliario.create', compact('tipos', 'duplicarDe'));
+        return view('mobiliario.create', compact('tipos', 'especificacionesPorTipo', 'duplicarDe'));
     }
 
     // Guardar nuevo mobiliario
@@ -140,6 +142,9 @@ class MobiliarioController extends Controller
         ]);
 
         $validated['tipo'] = $tipoNormalizado;
+        $validated['especificaciones'] = $this->procesarEspecificaciones($request, $tipoNormalizado);
+
+        CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_TIPO_MOBILIARIO, $validated['tipo']);
 
         $esDefectuoso = $validated['estado'] === Mobiliario::ESTADO_DEFECTUOSO;
         if ($esDefectuoso) {
@@ -195,8 +200,9 @@ class MobiliarioController extends Controller
 
         $mobiliario->loadCount(['asignacionesActivas', 'asignacionDetallesActivos']);
         $tipos = Mobiliario::tiposDisponibles();
+        $especificacionesPorTipo = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_MOBILIARIO);
 
-        return view('mobiliario.edit', compact('mobiliario', 'tipos'));
+        return view('mobiliario.edit', compact('mobiliario', 'tipos', 'especificacionesPorTipo'));
     }
 
     // Actualizar registro
@@ -211,9 +217,16 @@ class MobiliarioController extends Controller
             'estado' => ['nullable', Rule::in(Mobiliario::ESTADOS_MANUALES)],
             'fecha_registro' => ['required', 'date'],
             'es_area_comun' => ['nullable', 'boolean'],
+            'especificaciones' => ['nullable', 'array'],
         ]);
 
         $validated['tipo'] = $mobiliario->tipo;
+        $specsProcesadas = $this->procesarEspecificaciones($request, $mobiliario->tipo);
+        if ($specsProcesadas !== null || $request->has('especificaciones')) {
+            $validated['especificaciones'] = $specsProcesadas;
+        } else {
+            unset($validated['especificaciones']);
+        }
 
         return DB::transaction(function () use ($request, $mobiliario, $validated): RedirectResponse {
             $mobiliarioBloqueado = Mobiliario::lockForUpdate()->findOrFail($mobiliario->id);
@@ -527,5 +540,36 @@ class MobiliarioController extends Controller
             'totalMantenimientos',
             'mantenimientoActivo'
         ));
+    }
+
+    /**
+     * Procesa y filtra las especificaciones dinámicas configuradas en Catálogos para este tipo de mobiliario.
+     */
+    private function procesarEspecificaciones(Request $request, string $tipo): ?array
+    {
+        $raw = $request->input('especificaciones', []);
+        if (! is_array($raw) || empty($raw)) {
+            return null;
+        }
+
+        $mapa = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_MOBILIARIO);
+        $campos = $mapa[$tipo] ?? [];
+        if (empty($campos)) {
+            return null;
+        }
+
+        $limpias = [];
+        foreach ($campos as $campo) {
+            $clave = (string) ($campo['clave'] ?? '');
+            if ($clave === '' || ! array_key_exists($clave, $raw)) {
+                continue;
+            }
+            $val = trim((string) $raw[$clave]);
+            if ($val !== '') {
+                $limpias[$clave] = mb_substr($val, 0, 255);
+            }
+        }
+
+        return empty($limpias) ? null : $limpias;
     }
 }

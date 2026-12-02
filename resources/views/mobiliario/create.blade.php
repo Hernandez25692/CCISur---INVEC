@@ -24,6 +24,16 @@
         @endif
 
         <form action="{{ route('mobiliario.store') }}" method="POST"
+            x-data="{
+                tipoMobSeleccionado: @js(! empty($duplicarDe) ? $duplicarDe->tipo : old('tipo', '')),
+                especificacionesPorTipo: @js($especificacionesPorTipo ?? []),
+                valoresDinamicos: @js(old('especificaciones', $duplicarDe?->especificaciones ?? [])),
+                get especificacionesDinamicas() {
+                    const t = (this.tipoMobSeleccionado || '').trim();
+                    if (!t || !this.especificacionesPorTipo) return [];
+                    return this.especificacionesPorTipo[t] || [];
+                }
+            }"
             class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-5">
             @csrf
 
@@ -70,6 +80,7 @@
                 },
                 seleccionar(t) {
                     this.busqueda = t;
+                    this.tipoMobSeleccionado = t;
                     this.abierto = false;
                 },
                 normalizarTexto(txt) {
@@ -90,6 +101,7 @@
                         if (this.busqueda) {
                             this.busqueda = this.normalizarTexto(this.busqueda);
                         }
+                        this.tipoMobSeleccionado = this.busqueda;
                     }, 200);
                 }
             }" class="relative">
@@ -197,6 +209,35 @@
                         <span class="text-xs text-gray-500">Marcá esta opción si pertenece a un espacio compartido (ej. sala de sesiones, recepción o comedor).</span>
                     </span>
                 </label>
+            </div>
+
+            <!-- Especificaciones dinámicas (solo visible si el tipo tiene campos configurados en Catálogos) -->
+            <div x-show="especificacionesDinamicas.length > 0" x-cloak
+                class="rounded-xl border border-brand-navy/15 bg-brand-navy-50/40 p-4 sm:p-5 space-y-3">
+                <div class="flex items-center gap-2 pb-2 border-b border-brand-navy/10">
+                    <span class="w-7 h-7 rounded-lg bg-brand-navy text-brand-gold flex items-center justify-center text-xs">
+                        <i class="fas fa-sliders-h" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h3 class="text-sm font-bold text-brand-navy">Especificaciones del Mobiliario</h3>
+                        <p class="text-xs text-gray-500">Campos configurados para esta categoría en Catálogos</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <template x-for="campo in especificacionesDinamicas" :key="campo.clave">
+                        <div>
+                            <label :for="'esp_mob_dyn_' + campo.clave"
+                                class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1"
+                                x-text="campo.etiqueta"></label>
+                            <input type="text"
+                                :name="'especificaciones[' + campo.clave + ']'"
+                                :id="'esp_mob_dyn_' + campo.clave"
+                                :value="(valoresDinamicos && valoresDinamicos[campo.clave]) ? valoresDinamicos[campo.clave] : ''"
+                                :placeholder="campo.placeholder || ('Ingresar ' + campo.etiqueta)"
+                                class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
+                        </div>
+                    </template>
+                </div>
             </div>
 
             <!-- Fecha -->

@@ -18,7 +18,14 @@
         <form action="{{ route('dispositivos.update', $dispositivo->id) }}" method="POST"
             x-data="{
                 tipoSeleccionado: @js(old('tipo', $dispositivo->tipo)),
-                tiposOpcionales: @js(\App\Models\Dispositivo::TIPOS_SERIE_OPCIONAL),
+                tiposOpcionales: @js($tiposSerieOpcional ?? \App\Models\Dispositivo::TIPOS_SERIE_OPCIONAL),
+                especificacionesPorTipo: @js($especificacionesPorTipo ?? []),
+                valoresDinamicos: @js(old('especificaciones', $dispositivo->especificaciones ?? [])),
+                get especificacionesDinamicas() {
+                    const t = (this.tipoSeleccionado || '').trim();
+                    if (!t || !this.especificacionesPorTipo) return [];
+                    return this.especificacionesPorTipo[t] || [];
+                },
                 get serieObligatoria() {
                     return !this.tipoSeleccionado || !this.tiposOpcionales.includes(this.tipoSeleccionado);
                 },
@@ -673,6 +680,23 @@
                                 class="block w-full rounded-lg border-amber-300 bg-amber-50/40 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
                         </div>
                     </div>
+                </div>
+
+                <!-- Especificaciones dinámicas configuradas desde Catálogos del Sistema -->
+                <div x-show="especificacionesDinamicas.length > 0" x-cloak class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <template x-for="campo in especificacionesDinamicas" :key="campo.clave">
+                        <div>
+                            <label :for="'esp_dyn_' + campo.clave"
+                                class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1"
+                                x-text="campo.etiqueta"></label>
+                            <input type="text"
+                                :name="'especificaciones[' + campo.clave + ']'"
+                                :id="'esp_dyn_' + campo.clave"
+                                :value="(valoresDinamicos && valoresDinamicos[campo.clave]) ? valoresDinamicos[campo.clave] : ''"
+                                :placeholder="campo.placeholder || ('Ingresar ' + campo.etiqueta)"
+                                class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
+                        </div>
+                    </template>
                 </div>
 
                 <!-- Campo de Notas Técnicas Adicionales (Común para todos) -->

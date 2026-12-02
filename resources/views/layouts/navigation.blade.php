@@ -30,7 +30,8 @@
         ];
 
         if (Auth::user()?->esSuperAdmin()) {
-            $menu['Seguridad'] = [
+            $menu['Administración'] = [
+                ['catalogos.index', 'catalogos.*', 'fa-sliders-h', 'Catálogos'],
                 ['usuarios.index', 'usuarios.*', 'fa-user-shield', 'Usuarios'],
             ];
         }

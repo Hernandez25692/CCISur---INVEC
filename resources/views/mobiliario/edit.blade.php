@@ -172,6 +172,39 @@
                 </div>
             @endif
 
+            @php
+                $specsMobTipo = ($especificacionesPorTipo ?? [])[$mobiliario->tipo] ?? [];
+                $espMobActual = old('especificaciones', $mobiliario->especificaciones ?? []);
+            @endphp
+            @if (! empty($specsMobTipo))
+                <div class="rounded-xl border border-brand-navy/15 bg-brand-navy-50/40 p-4 sm:p-5 space-y-3">
+                    <div class="flex items-center gap-2 pb-2 border-b border-brand-navy/10">
+                        <span class="w-7 h-7 rounded-lg bg-brand-navy text-brand-gold flex items-center justify-center text-xs">
+                            <i class="fas fa-sliders-h" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <h3 class="text-sm font-bold text-brand-navy">Especificaciones del Mobiliario</h3>
+                            <p class="text-xs text-gray-500">Campos configurados para la categoría {{ $mobiliario->tipo }}</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        @foreach ($specsMobTipo as $campo)
+                            <div>
+                                <label for="esp_mob_{{ $campo['clave'] }}" class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1">
+                                    {{ $campo['etiqueta'] }}
+                                </label>
+                                <input type="text"
+                                    name="especificaciones[{{ $campo['clave'] }}]"
+                                    id="esp_mob_{{ $campo['clave'] }}"
+                                    value="{{ is_array($espMobActual) ? ($espMobActual[$campo['clave']] ?? '') : '' }}"
+                                    placeholder="{{ $campo['placeholder'] ?: 'Ingresar '.$campo['etiqueta'] }}"
+                                    class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             <!-- Fecha de Registro -->
             <div>
                 <label for="fecha_registro" class="block text-sm font-medium text-brand-navy">Fecha de Registro</label>

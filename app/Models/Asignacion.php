@@ -104,11 +104,17 @@ class Asignacion extends Model
      */
     public static function espaciosComunesDisponibles(): array
     {
+        $desdeCatalogo = CatalogoSistema::activosPorGrupo(CatalogoSistema::GRUPO_ESPACIO_COMUN);
+        $inactivas = CatalogoSistema::clavesInactivasPorGrupo(CatalogoSistema::GRUPO_ESPACIO_COMUN);
+        $base = $desdeCatalogo ?? self::ESPACIOS_COMUNES_BASE;
+
         $mapa = [];
 
-        foreach (self::ESPACIOS_COMUNES_BASE as $base) {
-            $clave = Str::lower(Str::ascii($base));
-            $mapa[$clave] = $base;
+        foreach ($base as $itemBase) {
+            $clave = Str::lower(Str::ascii($itemBase));
+            if (! isset($inactivas[$clave])) {
+                $mapa[$clave] = $itemBase;
+            }
         }
 
         try {
@@ -125,6 +131,9 @@ class Asignacion extends Model
                     continue;
                 }
                 $clave = Str::lower(Str::ascii($limpio));
+                if (isset($inactivas[$clave])) {
+                    continue;
+                }
                 if (! isset($mapa[$clave])) {
                     $mapa[$clave] = $limpio;
                 }

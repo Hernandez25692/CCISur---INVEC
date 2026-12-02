@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\DispositivosExport;
+use App\Models\CatalogoSistema;
 use App\Models\Dispositivo;
 use App\Models\HistorialCambioHardware;
 use App\Models\MantenimientoDispositivo;
@@ -122,11 +123,13 @@ class DispositivoController extends Controller
         $tipos = Dispositivo::tiposDisponibles();
         $marcas = Dispositivo::marcasDisponibles();
         $marcasPorTipo = Dispositivo::MARCAS_POR_TIPO;
+        $especificacionesPorTipo = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO);
+        $tiposSerieOpcional = CatalogoSistema::tiposSerieOpcional();
         $duplicarDe = $request->filled('duplicar')
             ? Dispositivo::withTrashed()->find((int) $request->query('duplicar'))
             : null;
 
-        return view('dispositivos.create', compact('tipos', 'marcas', 'marcasPorTipo', 'duplicarDe'));
+        return view('dispositivos.create', compact('tipos', 'marcas', 'marcasPorTipo', 'especificacionesPorTipo', 'tiposSerieOpcional', 'duplicarDe'));
     }
 
     // Guardar nuevo dispositivo
@@ -190,6 +193,9 @@ class DispositivoController extends Controller
         $validated['marca'] = Dispositivo::normalizarMarca($validated['marca']);
         $validated['especificaciones'] = $this->procesarEspecificaciones($request);
 
+        CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO, $validated['tipo']);
+        CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_MARCA, $validated['marca']);
+
         $esDefectuoso = $validated['estado'] === Dispositivo::ESTADO_DEFECTUOSO;
         if ($esDefectuoso) {
             $validated['motivo_baja'] = 'Ingresado al inventario en estado Dañado / Defectuoso';
@@ -245,8 +251,10 @@ class DispositivoController extends Controller
         $dispositivo->loadCount(['asignacionesActivas', 'asignacionDetallesActivos']);
         $marcas = Dispositivo::marcasDisponibles();
         $marcasPorTipo = Dispositivo::MARCAS_POR_TIPO;
+        $especificacionesPorTipo = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO);
+        $tiposSerieOpcional = CatalogoSistema::tiposSerieOpcional();
 
-        return view('dispositivos.edit', compact('dispositivo', 'marcas', 'marcasPorTipo'));
+        return view('dispositivos.edit', compact('dispositivo', 'marcas', 'marcasPorTipo', 'especificacionesPorTipo', 'tiposSerieOpcional'));
     }
 
     // Actualizar registro
@@ -801,11 +809,22 @@ class DispositivoController extends Controller
             'ups' => ['capacidad_ups'],
         ];
 
-        // Definir claves permitidas para la categoría seleccionada + notas técnicas
-        $permitidas = array_merge(
+        // Claves dinámicas configuradas en Catálogos del Sistema para este tipo
+        $tipoActual = trim((string) $request->input('tipo'));
+        $mapaDinamico = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO);
+        $clavesDinamicas = [];
+        foreach ($mapaDinamico[$tipoActual] ?? [] as $campoDin) {
+            if (! empty($campoDin['clave'])) {
+                $clavesDinamicas[] = (string) $campoDin['clave'];
+            }
+        }
+
+        // Definir claves permitidas para la categoría seleccionada + dinámicas del catálogo + notas técnicas
+        $permitidas = array_values(array_unique(array_merge(
             $porCategoria[$categoria] ?? array_merge(...array_values($porCategoria)),
+            $clavesDinamicas,
             ['notas_tecnicas']
-        );
+        )));
 
         // Incluir claves temporales *_otro solo para los campos permitidos
         $permitidasConOtro = $permitidas;

@@ -42,6 +42,17 @@ class Empleado extends Model
         'reactivado_por_user_id',
     ];
 
+    public static function gerenciasDisponibles(): array
+    {
+        $desdeCatalogo = CatalogoSistema::activosPorGrupo(CatalogoSistema::GRUPO_GERENCIA);
+
+        if ($desdeCatalogo !== null && ! empty($desdeCatalogo)) {
+            return $desdeCatalogo;
+        }
+
+        return self::GERENCIAS;
+    }
+
     public static function normalizarIdentidad(?string $identidad): string
     {
         return (string) preg_replace('/[\s\-]+/', '', trim((string) $identidad));
