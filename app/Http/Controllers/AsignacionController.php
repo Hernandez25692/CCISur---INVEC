@@ -393,6 +393,8 @@ class AsignacionController extends Controller
                 'ubicacion' => $m->ubicacion,
             ]);
 
+        $espaciosComunes = Asignacion::espaciosComunesDisponibles();
+
         return view('asignaciones.create', compact(
             'tipo',
             'id_referencia',
@@ -401,7 +403,8 @@ class AsignacionController extends Controller
             'categoriasDispositivos',
             'categoriasMobiliario',
             'dispositivosDisponibles',
-            'mobiliarioDisponible'
+            'mobiliarioDisponible',
+            'espaciosComunes'
         ));
     }
 
@@ -473,6 +476,11 @@ class AsignacionController extends Controller
         if (! $esAreaComun) {
             $empleado = Empleado::findOrFail($validated['empleado_id']);
             $validated['area'] = $empleado->gerencia ?? $validated['area'];
+        } else {
+            $validated['area'] = Asignacion::normalizarAreaComun((string) $validated['area']);
+            if ($validated['area'] === '') {
+                return redirect()->back()->withInput()->with('error', 'Debe seleccionar o registrar un espacio común válido.');
+            }
         }
 
         $errorMensaje = null;
@@ -496,6 +504,13 @@ class AsignacionController extends Controller
 
                     if (! $esAreaComun && $empleado && $item->ubicacion !== $empleado->ubicacion) {
                         throw new \RuntimeException("El bien {$item->etiqueta} ({$item->nombre}) pertenece a la Sede {$item->ubicacion} y no puede asignarse a un colaborador de la Sede {$empleado->ubicacion}.");
+                    }
+
+                    if ($esAreaComun && ! empty($bienesCargados)) {
+                        $sedeBase = $bienesCargados[0]['modelo']->ubicacion;
+                        if ($sedeBase && $item->ubicacion && $item->ubicacion !== $sedeBase) {
+                            throw new \RuntimeException("El bien {$item->etiqueta} ({$item->nombre}) pertenece a la Sede {$item->ubicacion} y no puede mezclarse con bienes de la Sede {$sedeBase} en una misma acta de Área Común.");
+                        }
                     }
 
                     if (! $item->puedeAsignarseA($validated['destino'])) {

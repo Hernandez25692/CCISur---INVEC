@@ -39,6 +39,16 @@ class Asignacion extends Model
 
     public const DIAS_HABILES_REACTIVACION_SUPERADMIN = 3;
 
+    public const ESPACIOS_COMUNES_BASE = [
+        'Sala de Juntas Principal',
+        'Recepción y Lobby',
+        'Salón de Eventos CCISur',
+        'Área de Cómputo / Servidores',
+        'Presidencia',
+        'Dirección Ejecutiva',
+        'Pasillos y Áreas Generales',
+    ];
+
     public const ETIQUETAS_BLOQUEO_REACTIVACION = [
         self::CODIGO_BLOQUEO_PLAZO_VENCIDO => 'Plazo vencido',
         self::CODIGO_BLOQUEO_ASIGNACION_ACTIVA => 'Ya asignado',
@@ -84,6 +94,94 @@ class Asignacion extends Model
                 $model->uuid = Str::uuid()->toString();
             }
         });
+    }
+
+    /**
+     * Devuelve el catálogo dinámico de espacios comunes (base predefinida + los ya registrados en BD),
+     * deduplicado sin distinguir mayúsculas ni tildes.
+     *
+     * @return array<int, string>
+     */
+    public static function espaciosComunesDisponibles(): array
+    {
+        $mapa = [];
+
+        foreach (self::ESPACIOS_COMUNES_BASE as $base) {
+            $clave = Str::lower(Str::ascii($base));
+            $mapa[$clave] = $base;
+        }
+
+        try {
+            $registrados = self::query()
+                ->where('es_area_comun', true)
+                ->whereNotNull('area')
+                ->where('area', '!=', '')
+                ->distinct()
+                ->pluck('area');
+
+            foreach ($registrados as $area) {
+                $limpio = trim((string) preg_replace('/\s+/', ' ', (string) $area));
+                if ($limpio === '') {
+                    continue;
+                }
+                $clave = Str::lower(Str::ascii($limpio));
+                if (! isset($mapa[$clave])) {
+                    $mapa[$clave] = $limpio;
+                }
+            }
+        } catch (\Throwable) {
+            // En entornos sin BD (ej. tests unitarios en memoria), retornar únicamente el catálogo base
+        }
+
+        return array_values($mapa);
+    }
+
+    /**
+     * Normaliza el nombre de un espacio común:
+     * - Si ya existe (insensible a mayúsculas y tildes), devuelve el nombre canónico existente.
+     * - Si es nuevo, colapsa espacios y formatea en Title Case respetando conectores y siglas institucionales.
+     */
+    public static function normalizarAreaComun(string $valor): string
+    {
+        $limpio = trim((string) preg_replace('/\s+/', ' ', $valor));
+        if ($limpio === '') {
+            return '';
+        }
+
+        $claveBuscada = Str::lower(Str::ascii($limpio));
+
+        foreach (self::espaciosComunesDisponibles() as $existente) {
+            if (Str::lower(Str::ascii($existente)) === $claveBuscada) {
+                return $existente;
+            }
+        }
+
+        $conectores = ['de', 'del', 'la', 'las', 'los', 'y', 'e', 'en', 'a', 'para', 'por', 'con', 'al'];
+        $siglas = [
+            'ccisur' => 'CCISur',
+            'ti' => 'TI',
+            'it' => 'IT',
+            'rrhh' => 'RRHH',
+            'vip' => 'VIP',
+            'ups' => 'UPS',
+        ];
+
+        $palabras = explode(' ', mb_strtolower($limpio, 'UTF-8'));
+        $formateadas = [];
+
+        foreach ($palabras as $indice => $palabra) {
+            $clavePalabra = Str::lower(Str::ascii($palabra));
+            if (isset($siglas[$clavePalabra])) {
+                $formateadas[] = $siglas[$clavePalabra];
+            } elseif ($indice > 0 && in_array($clavePalabra, $conectores, true)) {
+                $formateadas[] = $palabra;
+            } else {
+                $formateadas[] = mb_strtoupper(mb_substr($palabra, 0, 1, 'UTF-8'), 'UTF-8')
+                    .mb_substr($palabra, 1, null, 'UTF-8');
+            }
+        }
+
+        return implode(' ', $formateadas);
     }
 
     public function scopeActivas(Builder $query): Builder

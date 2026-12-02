@@ -10,7 +10,8 @@
             categoriasDispositivos: @js($categoriasDispositivos),
             categoriasMobiliario: @js($categoriasMobiliario),
             dispositivosDisponibles: @js($dispositivosDisponibles),
-            mobiliarioDisponible: @js($mobiliarioDisponible)
+            mobiliarioDisponible: @js($mobiliarioDisponible),
+            espaciosComunes: @js($espaciosComunes ?? [])
         })">
 
         {{-- Encabezado --}}
@@ -176,23 +177,84 @@
                 </div>
 
                 {{-- CASO B: Área Común / Espacio --}}
-                <div x-show="destino === 'area_comun'" x-cloak class="space-y-3">
-                    <label class="block text-xs font-semibold text-gray-700">
-                        Seleccione un espacio común sugerido o escriba uno personalizado:
-                    </label>
-                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        <template x-for="espacio in espaciosComunesSugeridos" :key="espacio">
+                <div x-show="destino === 'area_comun'" x-cloak class="space-y-4">
+                    {{-- Selector de Sede Institucional para Área Común --}}
+                    <div class="space-y-2">
+                        <label class="block text-xs font-semibold text-gray-700">
+                            Sede Institucional del Espacio Común <span class="text-red-500">*</span>
+                        </label>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            @foreach (\App\Models\Empleado::UBICACIONES as $sedeOpt)
+                                <button type="button"
+                                    @click="setSedeAreaComun(@js($sedeOpt))"
+                                    :class="sedeAreaComun === @js($sedeOpt) ? 'border-brand-navy bg-brand-navy text-white font-bold shadow-xs' : 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100'"
+                                    class="px-3 py-2 text-xs rounded-lg border text-center inline-flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                    <i class="fas fa-location-dot text-[10px]" :class="sedeAreaComun === @js($sedeOpt) ? 'text-brand-gold' : 'text-gray-400'" aria-hidden="true"></i>
+                                    <span>Sede {{ $sedeOpt }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="block text-xs font-semibold text-gray-700">
+                                Espacio / Área Común <span class="text-red-500">*</span>
+                            </label>
+                            <span class="text-[11px] text-gray-400" x-text="espaciosComunesSugeridos.length + ' registrados'"></span>
+                        </div>
+
+                        {{-- Buscador inteligente de espacios comunes --}}
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                                <i class="fas fa-search text-xs" aria-hidden="true"></i>
+                            </div>
+                            <input type="text"
+                                x-model="busquedaEspacioComun"
+                                @keydown.enter.prevent="if (puedeCrearNuevoEspacio) crearYSeleccionarEspacio()"
+                                placeholder="Buscar espacio común o escribir uno nuevo si no existe..."
+                                class="block w-full pl-9 pr-8 py-2 text-xs rounded-lg border-gray-300 focus:border-brand-navy focus:ring-brand-navy shadow-xs placeholder-gray-400">
                             <button type="button"
-                                @click="area = espacio"
-                                :class="area === espacio ? 'bg-brand-navy text-white font-bold' : 'bg-gray-50 text-gray-700 hover:bg-gray-100'"
-                                class="px-3 py-2 text-xs rounded-lg border border-gray-200 text-center transition"
-                                x-text="espacio">
+                                x-show="busquedaEspacioComun.trim().length > 0"
+                                @click="busquedaEspacioComun = ''"
+                                class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-400 hover:text-gray-600 cursor-pointer"
+                                title="Limpiar búsqueda">
+                                <i class="fas fa-times text-xs" aria-hidden="true"></i>
                             </button>
-                        </template>
+                        </div>
+
+                        {{-- Cuadrícula de espacios comunes con scroll interno --}}
+                        <div class="max-h-44 overflow-y-auto p-1 rounded-xl border border-gray-200 bg-gray-50/40">
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                <template x-for="espacio in espaciosComunesFiltrados" :key="espacio">
+                                    <button type="button"
+                                        @click="seleccionarEspacioComun(espacio)"
+                                        :class="area === espacio ? 'bg-brand-navy text-white font-bold border-brand-navy shadow-xs' : 'bg-white text-gray-700 hover:bg-gray-100 border-gray-200'"
+                                        class="px-3 py-2 text-xs rounded-lg border text-center transition cursor-pointer flex items-center justify-center gap-1.5">
+                                        <i x-show="area === espacio" class="fas fa-check text-[10px] text-brand-gold shrink-0" aria-hidden="true"></i>
+                                        <span class="truncate" x-text="espacio" :title="espacio"></span>
+                                    </button>
+                                </template>
+                            </div>
+
+                            {{-- Opción dinámica para crear nuevo espacio si no coincide con ninguno existente --}}
+                            <div x-show="puedeCrearNuevoEspacio" x-cloak class="mt-2 pt-2 border-t border-gray-200">
+                                <button type="button"
+                                    @click="crearYSeleccionarEspacio()"
+                                    class="w-full px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer">
+                                    <i class="fas fa-plus-circle text-emerald-600" aria-hidden="true"></i>
+                                    <span>Agregar y seleccionar nuevo espacio: "<strong x-text="busquedaEspacioComun.trim()"></strong>"</span>
+                                </button>
+                            </div>
+
+                            <div x-show="espaciosComunesFiltrados.length === 0 && !puedeCrearNuevoEspacio" class="py-4 text-center text-xs text-gray-400">
+                                No se encontraron espacios comunes.
+                            </div>
+                        </div>
                     </div>
                 </div>
 
-                {{-- Campo Área o Departamento (SOLO LECTURA si es Colaborador) --}}
+                {{-- Campo Área o Departamento (SOLO LECTURA: viene del colaborador o del catálogo inteligente) --}}
                 <div>
                     <div class="flex items-center justify-between mb-1">
                         <label for="area" class="block text-xs font-semibold text-gray-700">
@@ -201,16 +263,18 @@
                         <span x-show="destino === 'empleado'" class="text-[11px] text-gray-400 font-medium">
                             <i class="fas fa-lock text-[10px] mr-1" aria-hidden="true"></i> Obtenida automáticamente del colaborador
                         </span>
+                        <span x-show="destino === 'area_comun'" x-cloak class="text-[11px] text-gray-400 font-medium">
+                            <i class="fas fa-check-circle text-[10px] text-emerald-600 mr-1" aria-hidden="true"></i> Seleccionada del catálogo de espacios comunes
+                        </span>
                     </div>
                     <input type="text"
                         name="area"
                         id="area"
                         x-model="area"
                         required
-                        :readonly="destino === 'empleado'"
-                        :class="destino === 'empleado' ? 'bg-gray-100 text-gray-600 cursor-not-allowed border-gray-200' : 'bg-white text-gray-900 border-gray-300 focus:border-brand-navy focus:ring-brand-navy'"
-                        placeholder="Ej. Gerencia General, Sala de Juntas, Informática..."
-                        class="block w-full py-2 px-3 text-xs rounded-lg shadow-xs">
+                        readonly
+                        placeholder="Seleccione un colaborador o espacio común arriba..."
+                        class="block w-full py-2 px-3 text-xs rounded-lg shadow-xs bg-gray-100 text-gray-700 font-medium cursor-not-allowed border-gray-200">
                 </div>
             </div>
 
@@ -320,13 +384,29 @@
                         </div>
                     </div>
 
-                    {{-- Aviso de Sede activa al asignar a colaborador --}}
-                    <div x-show="destino === 'empleado' && empleadoSeleccionado" class="p-2.5 rounded-lg bg-blue-50/80 border border-blue-200 text-xs text-blue-900 flex items-center justify-between">
+                    {{-- Aviso de Sede activa (Colaborador o Área Común) --}}
+                    <div x-show="(destino === 'empleado' && empleadoSeleccionado) || (destino === 'area_comun' && sedeAreaComun)" class="p-2.5 rounded-lg bg-blue-50/80 border border-blue-200 text-xs text-blue-900 flex flex-wrap items-center justify-between gap-2">
                         <span class="flex items-center gap-1.5 font-medium">
                             <i class="fas fa-location-dot text-brand-navy"></i>
-                            <span>Bienes disponibles en <strong class="text-brand-navy">Sede <span x-text="empleadoSeleccionado ? empleadoSeleccionado.ubicacion : ''"></span></strong></span>
+                            <span>Bienes disponibles en <strong class="text-brand-navy">Sede <span x-text="destino === 'empleado' ? (empleadoSeleccionado ? empleadoSeleccionado.ubicacion : '') : sedeAreaComun"></span></strong></span>
                         </span>
-                        <span class="text-[11px] font-bold text-brand-navy bg-white px-2 py-0.5 rounded border border-blue-200 shadow-2xs" x-text="itemsFiltrados.length + (itemsFiltrados.length === 1 ? ' bien' : ' bienes')"></span>
+                        <div class="flex items-center gap-2">
+                            <div x-show="destino === 'area_comun'" class="inline-flex rounded-lg border border-blue-200 bg-white p-0.5 text-[11px]">
+                                <button type="button"
+                                    @click="soloAreaComun = false"
+                                    :class="!soloAreaComun ? 'bg-brand-navy text-white font-semibold' : 'text-gray-600 hover:text-brand-navy'"
+                                    class="px-2 py-0.5 rounded-md transition cursor-pointer">
+                                    Todos
+                                </button>
+                                <button type="button"
+                                    @click="soloAreaComun = true"
+                                    :class="soloAreaComun ? 'bg-amber-600 text-white font-semibold' : 'text-gray-600 hover:text-amber-700'"
+                                    class="px-2 py-0.5 rounded-md transition cursor-pointer">
+                                    Solo Área Común
+                                </button>
+                            </div>
+                            <span class="text-[11px] font-bold text-brand-navy bg-white px-2 py-0.5 rounded border border-blue-200 shadow-2xs" x-text="itemsFiltrados.length + (itemsFiltrados.length === 1 ? ' bien' : ' bienes')"></span>
+                        </div>
                     </div>
 
                     {{-- Buscador del bien --}}
@@ -398,8 +478,11 @@
                             <template x-if="destino === 'empleado' && empleadoSeleccionado">
                                 <p class="text-xs font-semibold text-gray-500">No hay bienes disponibles en Sede <span x-text="empleadoSeleccionado.ubicacion"></span> para esta categoría o búsqueda.</p>
                             </template>
-                            <template x-if="destino === 'area_comun'">
-                                <p class="text-xs font-semibold text-gray-500">No se encontraron artículos disponibles en esta categoría.</p>
+                            <template x-if="destino === 'area_comun' && !sedeAreaComun">
+                                <p class="text-xs font-semibold text-gray-500">Seleccione primero la sede institucional del espacio común en el Paso 1 para cargar los bienes disponibles.</p>
+                            </template>
+                            <template x-if="destino === 'area_comun' && sedeAreaComun">
+                                <p class="text-xs font-semibold text-gray-500">No hay bienes disponibles en Sede <span x-text="sedeAreaComun"></span> para esta categoría o búsqueda.</p>
                             </template>
                         </div>
                     </div>
@@ -485,9 +568,12 @@
                 tipo: config.initialTipo || 'dispositivo',
                 idReferencia: config.initialIdReferencia || '',
                 destino: config.initialDestino || 'empleado',
+                sedeAreaComun: '',
+                soloAreaComun: false,
                 empleadoId: config.initialEmpleadoId || '',
                 empleadoSeleccionado: null,
                 busquedaEmpleado: '',
+                busquedaEspacioComun: '',
                 area: config.initialArea || '',
                 categoria: '',
                 busquedaItem: '',
@@ -496,15 +582,65 @@
                 categoriasMobiliario: config.categoriasMobiliario || [],
                 dispositivosDisponibles: config.dispositivosDisponibles || [],
                 mobiliarioDisponible: config.mobiliarioDisponible || [],
-                espaciosComunesSugeridos: [
-                    'Sala de Juntas Principal',
-                    'Recepción y Lobby',
-                    'Salón de Eventos CCISur',
-                    'Área de Cómputo / Servidores',
-                    'Presidencia',
-                    'Dirección Ejecutiva',
-                    'Pasillos y Áreas Generales'
-                ],
+                espaciosComunesSugeridos: (config.espaciosComunes && config.espaciosComunes.length > 0)
+                    ? [...config.espaciosComunes]
+                    : [
+                        'Sala de Juntas Principal',
+                        'Recepción y Lobby',
+                        'Salón de Eventos CCISur',
+                        'Área de Cómputo / Servidores',
+                        'Presidencia',
+                        'Dirección Ejecutiva',
+                        'Pasillos y Áreas Generales'
+                    ],
+
+                normalizarTexto(str) {
+                    return (str || '')
+                        .toString()
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .replace(/\s+/g, ' ')
+                        .trim()
+                        .toLowerCase();
+                },
+
+                get espaciosComunesFiltrados() {
+                    const q = this.normalizarTexto(this.busquedaEspacioComun);
+                    if (!q) {
+                        return this.espaciosComunesSugeridos;
+                    }
+                    return this.espaciosComunesSugeridos.filter(e => this.normalizarTexto(e).includes(q));
+                },
+
+                get puedeCrearNuevoEspacio() {
+                    const limpio = (this.busquedaEspacioComun || '').replace(/\s+/g, ' ').trim();
+                    if (limpio.length < 2) {
+                        return false;
+                    }
+                    const clave = this.normalizarTexto(limpio);
+                    return !this.espaciosComunesSugeridos.some(e => this.normalizarTexto(e) === clave);
+                },
+
+                seleccionarEspacioComun(espacio) {
+                    this.area = espacio;
+                    this.busquedaEspacioComun = '';
+                },
+
+                crearYSeleccionarEspacio() {
+                    const limpio = (this.busquedaEspacioComun || '').replace(/\s+/g, ' ').trim();
+                    if (limpio.length < 2) {
+                        return;
+                    }
+                    const clave = this.normalizarTexto(limpio);
+                    const existente = this.espaciosComunesSugeridos.find(e => this.normalizarTexto(e) === clave);
+                    if (existente) {
+                        this.seleccionarEspacioComun(existente);
+                        return;
+                    }
+                    this.espaciosComunesSugeridos.push(limpio);
+                    this.area = limpio;
+                    this.busquedaEspacioComun = '';
+                },
 
                 init() {
                     // Si viene un empleado preseleccionado por old()
@@ -521,9 +657,23 @@
                         const items = this.tipo === 'dispositivo' ? this.dispositivosDisponibles : this.mobiliarioDisponible;
                         const found = items.find(i => i.id == this.idReferencia);
                         if (found) {
+                            if (this.destino === 'area_comun' && found.ubicacion) {
+                                this.sedeAreaComun = found.ubicacion;
+                            }
                             this.agregarItem(found);
                         }
                     }
+                },
+
+                setSedeAreaComun(nuevaSede) {
+                    if (this.sedeAreaComun === nuevaSede) {
+                        return;
+                    }
+                    const incompatibles = this.itemsSeleccionados.filter(i => i.ubicacion && i.ubicacion !== nuevaSede);
+                    if (incompatibles.length > 0) {
+                        this.itemsSeleccionados = this.itemsSeleccionados.filter(i => !i.ubicacion || i.ubicacion === nuevaSede);
+                    }
+                    this.sedeAreaComun = nuevaSede;
                 },
 
                 get categoriasActuales() {
@@ -657,7 +807,12 @@
                         return [];
                     }
 
-                    return items.filter(item => {
+                    // Si es a un área común pero aún no se ha seleccionado la sede, no listar para exigir contexto de sede
+                    if (this.destino === 'area_comun' && !this.sedeAreaComun) {
+                        return [];
+                    }
+
+                    const filtrados = items.filter(item => {
                         // Si la asignación es a un empleado individual, excluir bienes exclusivos de infraestructura / área común
                         if (this.destino === 'empleado' && item.es_area_comun) {
                             return false;
@@ -666,6 +821,16 @@
                         // Si hay un empleado seleccionado, mostrar ÚNICAMENTE bienes de su misma sede física
                         if (this.destino === 'empleado' && this.empleadoSeleccionado && this.empleadoSeleccionado.ubicacion) {
                             if (item.ubicacion !== this.empleadoSeleccionado.ubicacion) {
+                                return false;
+                            }
+                        }
+
+                        // Si es área común, mostrar ÚNICAMENTE bienes de la sede seleccionada
+                        if (this.destino === 'area_comun' && this.sedeAreaComun) {
+                            if (item.ubicacion !== this.sedeAreaComun) {
+                                return false;
+                            }
+                            if (this.soloAreaComun && !item.es_area_comun) {
                                 return false;
                             }
                         }
@@ -684,6 +849,13 @@
                         }
                         return true;
                     });
+
+                    // En Área Común, priorizar visualmente arriba los bienes catalogados como Área Común
+                    if (this.destino === 'area_comun') {
+                        return [...filtrados].sort((a, b) => Number(Boolean(b.es_area_comun)) - Number(Boolean(a.es_area_comun)));
+                    }
+
+                    return filtrados;
                 },
 
                 setDestino(nuevoDestino) {
@@ -711,6 +883,9 @@
                         this.empleadoSeleccionado = null;
                         this.busquedaEmpleado = '';
                         this.area = '';
+                        if (!this.sedeAreaComun && this.itemsSeleccionados.length > 0 && this.itemsSeleccionados[0].ubicacion) {
+                            this.sedeAreaComun = this.itemsSeleccionados[0].ubicacion;
+                        }
                     } else if (this.empleadoSeleccionado) {
                         this.area = this.empleadoSeleccionado.gerencia || '';
                     }
