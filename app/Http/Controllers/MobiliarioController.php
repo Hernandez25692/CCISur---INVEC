@@ -100,20 +100,30 @@ class MobiliarioController extends Controller
         return Excel::download(new MobiliarioExport($request), 'mobiliario_dado_de_baja.xlsx');
     }
 
-    // Mostrar formulario de creación
-    public function create(): View
+    // Mostrar formulario de creación (con soporte opcional para duplicar desde un mueble existente)
+    public function create(Request $request): View
     {
         Gate::authorize('admin');
 
         $tipos = Mobiliario::tiposDisponibles();
+        $duplicarDe = $request->filled('duplicar')
+            ? Mobiliario::withTrashed()->find((int) $request->query('duplicar'))
+            : null;
 
-        return view('mobiliario.create', compact('tipos'));
+        return view('mobiliario.create', compact('tipos', 'duplicarDe'));
     }
 
     // Guardar nuevo mobiliario
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('admin');
+
+        if ($request->filled('duplicar_de')) {
+            $origen = Mobiliario::withTrashed()->find((int) $request->input('duplicar_de'));
+            if ($origen) {
+                $request->merge(['tipo' => $origen->tipo]);
+            }
+        }
 
         $tipoNormalizado = Mobiliario::normalizarTipo($request->input('tipo'));
         $request->merge(['tipo' => $tipoNormalizado]);
@@ -159,12 +169,23 @@ class MobiliarioController extends Controller
             return $mobiliario;
         });
 
+        if ($request->input('accion_guardar') === 'guardar_y_duplicar') {
+            $flashTipo = $esDefectuoso ? 'warning' : 'success';
+            $flashMensaje = $esDefectuoso
+                ? "Mobiliario {$mobiliario->etiqueta} registrado y trasladado al Archivo de Bajas. Podés registrar la siguiente copia."
+                : "Mobiliario {$mobiliario->etiqueta} registrado correctamente. Podés registrar la siguiente copia.";
+
+            return redirect()
+                ->route('mobiliario.create', ['duplicar' => $mobiliario->id])
+                ->with($flashTipo, $flashMensaje);
+        }
+
         if ($esDefectuoso) {
             return redirect()->route('mobiliario.bajas')
                 ->with('warning', "Mobiliario {$mobiliario->etiqueta} registrado y trasladado directamente al Archivo de Bajas por haber ingresado en estado Dañado / Defectuoso.");
         }
 
-        return redirect()->route('mobiliario.index')->with('success', 'Mobiliario registrado correctamente.');
+        return redirect()->route('mobiliario.index')->with('success', "Mobiliario {$mobiliario->etiqueta} registrado correctamente.");
     }
 
     // Mostrar formulario de edición

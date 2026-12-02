@@ -425,12 +425,25 @@
         </tbody>
     </table>
 
+    @php
+        $esPlural = $asignacion->detalles->count() > 1;
+        if ($esPlural) {
+            $observacionPorDefecto = $asignacion->es_area_comun
+                ? 'Los bienes se entregan en óptimas condiciones para su uso institucional en el espacio asignado.'
+                : 'Los bienes se entregan en óptimas condiciones para el desempeño de sus labores ordinarias.';
+        } else {
+            $observacionPorDefecto = $asignacion->es_area_comun
+                ? 'El bien se entrega en óptimas condiciones para su uso institucional en el espacio asignado.'
+                : 'El bien se entrega en óptimas condiciones para el desempeño de sus labores ordinarias.';
+        }
+    @endphp
+
     <!-- Observaciones si existen -->
     <div class="section-title">3. Observaciones del Registro</div>
     <table class="info-table">
         <tr>
             <th style="width: 25%;">Observaciones:</th>
-            <td>{{ !empty($asignacion->observaciones_pdf) ? $asignacion->observaciones_pdf : 'El bien se entrega en óptimas condiciones para el desempeño de sus labores ordinarias.' }}</td>
+            <td>{{ !empty($asignacion->observaciones_pdf) ? $asignacion->observaciones_pdf : $observacionPorDefecto }}</td>
         </tr>
     </table>
 
@@ -438,7 +451,11 @@
     <div class="keep-together">
         <div class="clause-box">
             <strong>Términos de Responsabilidad y Custodia:</strong>
-            Por medio de la presente, el colaborador abajo firmante certifica haber recibido a su entera satisfacción el bien institucional detallado en este documento. Se compromete a destinarlo exclusivamente al cumplimiento de las funciones encomendadas por la Cámara de Comercio e Industrias del Sur (CCISUR), asumiendo la responsabilidad directa de su cuidado, custodia y buen uso, debiendo reportar inmediatamente cualquier deterioro o extravío. Asimismo, acepta la obligación de restituir el activo al momento de que le sea solicitado o al término de su relación laboral.
+            @if ($esPlural)
+                Por medio de la presente, el colaborador abajo firmante certifica haber recibido a su entera satisfacción los bienes institucionales detallados en este documento. Se compromete a destinarlos exclusivamente al cumplimiento de las funciones encomendadas por la Cámara de Comercio e Industrias del Sur (CCISUR), asumiendo la responsabilidad directa de su cuidado, custodia y buen uso, debiendo reportar inmediatamente cualquier deterioro o extravío. Asimismo, acepta la obligación de restituir los activos al momento de que le sean solicitados o al término de su relación laboral.
+            @else
+                Por medio de la presente, el colaborador abajo firmante certifica haber recibido a su entera satisfacción el bien institucional detallado en este documento. Se compromete a destinarlo exclusivamente al cumplimiento de las funciones encomendadas por la Cámara de Comercio e Industrias del Sur (CCISUR), asumiendo la responsabilidad directa de su cuidado, custodia y buen uso, debiendo reportar inmediatamente cualquier deterioro o extravío. Asimismo, acepta la obligación de restituir el activo al momento de que le sea solicitado o al término de su relación laboral.
+            @endif
         </div>
 
         <!-- Sección de Firmas Formales -->

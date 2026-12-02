@@ -1,9 +1,27 @@
 <x-app-layout>
     <div class="py-6 max-w-3xl mx-auto">
         <div class="mb-6">
-            <h1 class="text-2xl font-bold text-brand-navy">Registrar Nuevo Mueble</h1>
+            <h1 class="text-2xl font-bold text-brand-navy">
+                {{ ! empty($duplicarDe) ? 'Duplicar Mueble (Nuevo Registro)' : 'Registrar Nuevo Mueble' }}
+            </h1>
             <p class="mt-1 text-sm text-gray-500">Completa los datos para incorporar un nuevo bien al inventario de mobiliario</p>
         </div>
+
+        @if (! empty($duplicarDe))
+            <div class="mb-5 rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs text-blue-900 flex items-start gap-3 shadow-sm">
+                <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-blue-100 text-blue-700 shrink-0 mt-0.5">
+                    <i class="fas fa-copy text-xs" aria-hidden="true"></i>
+                </span>
+                <div class="leading-relaxed">
+                    <p class="font-semibold text-blue-950">
+                        Duplicando desde <span class="font-mono">{{ $duplicarDe->etiqueta }}</span> ({{ $duplicarDe->nombre }})
+                    </p>
+                    <p class="mt-0.5 text-blue-800/90">
+                        Se precargaron el nombre y tipo. Al guardar se generará una <strong>nueva etiqueta institucional</strong> automáticamente; seleccioná la sede, estado físico y demás datos propios de esta unidad.
+                    </p>
+                </div>
+            </div>
+        @endif
 
         <form action="{{ route('mobiliario.store') }}" method="POST"
             class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-5">
@@ -12,7 +30,7 @@
             <!-- Nombre -->
             <div>
                 <label for="nombre" class="block text-sm font-medium text-brand-navy">Nombre del Mueble</label>
-                <input type="text" name="nombre" id="nombre" value="{{ old('nombre') }}" required
+                <input type="text" name="nombre" id="nombre" value="{{ old('nombre', $duplicarDe?->nombre) }}" required
                     placeholder="Ej. Escritorio ejecutivo en L"
                     class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold @error('nombre') border-red-500 @enderror">
                 @error('nombre')
@@ -21,9 +39,23 @@
             </div>
 
             <!-- Tipo -->
-            <div x-data="{
-                todosTipos: @js($tipos),
-                busqueda: @js(old('tipo', '')),
+            @if (! empty($duplicarDe))
+                <div>
+                    <label class="block text-sm font-medium text-brand-navy">Tipo de Mobiliario</label>
+                    <div class="mt-1 flex items-center justify-between h-[38px] px-3 rounded-lg bg-gray-100 border border-gray-200 text-gray-700 text-sm cursor-not-allowed">
+                        <span class="font-medium text-brand-navy">{{ $duplicarDe->tipo }}</span>
+                        <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 bg-white/80 border border-gray-200 px-2 py-0.5 rounded">
+                            <i class="fas fa-lock text-[10px]" aria-hidden="true"></i> Fijo
+                        </span>
+                    </div>
+                    <input type="hidden" name="tipo" value="{{ $duplicarDe->tipo }}">
+                    <input type="hidden" name="duplicar_de" value="{{ $duplicarDe->id }}">
+                    <p class="text-[11px] text-gray-400 mt-1">Al duplicar se mantiene el mismo tipo del mueble original.</p>
+                </div>
+            @else
+                <div x-data="{
+                    todosTipos: @js($tipos),
+                    busqueda: @js(old('tipo', '')),
                 abierto: false,
                 get tiposFiltrados() {
                     const q = (this.busqueda || '').trim().toLowerCase();
@@ -113,10 +145,11 @@
                         </div>
                     </template>
                 </div>
-                @error('tipo')
-                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                @enderror
-            </div>
+                    @error('tipo')
+                        <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+            @endif
 
             <!-- Sede / Ubicación -->
             <div>
@@ -178,15 +211,23 @@
             </div>
 
             <!-- Botones -->
-            <div class="flex justify-between items-center pt-4 border-t border-gray-100">
+            <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 pt-4 border-t border-gray-100">
                 <a href="{{ route('mobiliario.index') }}"
                     class="text-sm font-medium text-gray-600 hover:text-brand-navy transition">
                     ← Volver al listado
                 </a>
-                <button type="submit"
-                    class="inline-flex items-center gap-2 bg-brand-gold text-brand-navy px-5 py-2.5 rounded-lg hover:bg-brand-gold-400 font-semibold text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-gold focus:ring-offset-2 transition">
-                    Guardar Mueble
-                </button>
+                <div class="flex flex-wrap items-center justify-end gap-2.5">
+                    <button type="submit" name="accion_guardar" value="guardar_y_duplicar"
+                        class="inline-flex items-center gap-2 border border-brand-navy/20 bg-brand-navy-50 text-brand-navy px-4 py-2.5 rounded-lg hover:bg-brand-navy hover:text-white font-semibold text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-gold focus:ring-offset-2 transition cursor-pointer"
+                        title="Guarda este mueble y abre una nueva copia precargada para registrar el siguiente">
+                        <i class="fas fa-copy text-xs" aria-hidden="true"></i>
+                        <span>Guardar y duplicar otro</span>
+                    </button>
+                    <button type="submit" name="accion_guardar" value="guardar"
+                        class="inline-flex items-center gap-2 bg-brand-gold text-brand-navy px-5 py-2.5 rounded-lg hover:bg-brand-gold-400 font-semibold text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-gold focus:ring-offset-2 transition cursor-pointer">
+                        Guardar Mueble
+                    </button>
+                </div>
             </div>
         </form>
     </div>

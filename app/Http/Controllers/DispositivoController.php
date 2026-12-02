@@ -114,21 +114,32 @@ class DispositivoController extends Controller
     }
 
     // Mostrar formulario de creación
-    public function create(): View
+    // Mostrar formulario de creación (con soporte opcional para duplicar desde un bien existente)
+    public function create(Request $request): View
     {
         Gate::authorize('admin');
 
         $tipos = Dispositivo::tiposDisponibles();
         $marcas = Dispositivo::marcasDisponibles();
         $marcasPorTipo = Dispositivo::MARCAS_POR_TIPO;
+        $duplicarDe = $request->filled('duplicar')
+            ? Dispositivo::withTrashed()->find((int) $request->query('duplicar'))
+            : null;
 
-        return view('dispositivos.create', compact('tipos', 'marcas', 'marcasPorTipo'));
+        return view('dispositivos.create', compact('tipos', 'marcas', 'marcasPorTipo', 'duplicarDe'));
     }
 
     // Guardar nuevo dispositivo
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('admin');
+
+        if ($request->filled('duplicar_de')) {
+            $origen = Dispositivo::withTrashed()->find((int) $request->input('duplicar_de'));
+            if ($origen) {
+                $request->merge(['tipo' => $origen->tipo]);
+            }
+        }
 
         $tipoNormalizado = Dispositivo::normalizarTipo($request->input('tipo'));
 
@@ -207,12 +218,23 @@ class DispositivoController extends Controller
             return $dispositivo;
         });
 
+        if ($request->input('accion_guardar') === 'guardar_y_duplicar') {
+            $flashTipo = $esDefectuoso ? 'warning' : 'success';
+            $flashMensaje = $esDefectuoso
+                ? "Dispositivo {$dispositivo->etiqueta} registrado y trasladado al Archivo de Bajas. Podés registrar la siguiente copia."
+                : "Dispositivo {$dispositivo->etiqueta} registrado correctamente. Podés registrar la siguiente copia.";
+
+            return redirect()
+                ->route('dispositivos.create', ['duplicar' => $dispositivo->id])
+                ->with($flashTipo, $flashMensaje);
+        }
+
         if ($esDefectuoso) {
             return redirect()->route('dispositivos.bajas')
                 ->with('warning', "Dispositivo {$dispositivo->etiqueta} registrado y trasladado directamente al Archivo de Bajas por haber ingresado en estado Dañado / Defectuoso.");
         }
 
-        return redirect()->route('dispositivos.index')->with('success', 'Dispositivo registrado correctamente.');
+        return redirect()->route('dispositivos.index')->with('success', "Dispositivo {$dispositivo->etiqueta} registrado correctamente.");
     }
 
     // Mostrar formulario de edición

@@ -397,6 +397,12 @@
                                                     <i class="fas fa-pen text-xs" aria-hidden="true"></i>
                                                 </a>
 
+                                                <a href="{{ route('mobiliario.create', ['duplicar' => $item->id]) }}"
+                                                    class="p-2 sm:p-1.5 rounded-lg text-blue-700 hover:bg-blue-50 transition-colors"
+                                                    title="Duplicar para crear uno nuevo" aria-label="Duplicar {{ $item->nombre }}">
+                                                    <i class="fas fa-copy text-xs" aria-hidden="true"></i>
+                                                </a>
+
                                                 @if ($item->puede_asignarse)
                                                     <a href="{{ route('asignaciones.create', ['tipo' => 'mobiliario', 'id' => $item->id]) }}"
                                                         class="p-2 sm:p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors"
@@ -465,11 +471,19 @@
                                     Historial
                                 </a>
 
-                                <a href="{{ route('mobiliario.edit', $item->id) }}"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-medium text-brand-navy hover:bg-brand-navy-50 transition">
-                                    <i class="fas fa-pen text-[11px]" aria-hidden="true"></i>
-                                    Editar
-                                </a>
+                                @can('admin')
+                                    <a href="{{ route('mobiliario.edit', $item->id) }}"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-medium text-brand-navy hover:bg-brand-navy-50 transition">
+                                        <i class="fas fa-pen text-[11px]" aria-hidden="true"></i>
+                                        Editar
+                                    </a>
+
+                                    <a href="{{ route('mobiliario.create', ['duplicar' => $item->id]) }}"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50/70 text-xs font-medium text-blue-800 hover:bg-blue-100 transition">
+                                        <i class="fas fa-copy text-[11px]" aria-hidden="true"></i>
+                                        Duplicar
+                                    </a>
+                                @endcan
 
                                 @if ($item->puede_asignarse)
                                     <a href="{{ route('asignaciones.create', ['tipo' => 'mobiliario', 'id' => $item->id]) }}"

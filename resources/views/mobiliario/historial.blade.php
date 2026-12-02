@@ -63,6 +63,13 @@
                             Editar Mueble
                         </a>
 
+                        <a href="{{ route('mobiliario.create', ['duplicar' => $mobiliario->id]) }}"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-blue-200 bg-blue-50/70 text-blue-800 text-xs font-semibold shadow-sm hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-400 transition"
+                            title="Crear un nuevo mueble copiando estos datos">
+                            <i class="fas fa-copy text-xs text-blue-600" aria-hidden="true"></i>
+                            Duplicar
+                        </a>
+
                         <a href="{{ route('etiquetas.individual', ['tipo' => 'mobiliario', 'id' => $mobiliario->id]) }}"
                             target="_blank"
                             class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-brand-navy text-xs font-semibold shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-gold transition"

@@ -494,22 +494,36 @@
     </div>
     @endif
 
+    @php
+        $esPluralDev = $devolucion->detalles->count() > 1;
+        if ($esPluralDev) {
+            $destinosUnicos = $devolucion->detalles->pluck('destino')->filter()->unique()->values();
+            if ($destinosUnicos->count() === 1 && $destinosUnicos->first() === 'baja') {
+                $obsDevDefecto = 'Los bienes se reciben formalmente con averías físicas o fallas no reparables, procediendo a su desincorporación y pase al archivo de bajas.';
+            } elseif ($destinosUnicos->count() === 1 && $destinosUnicos->first() === 'taller') {
+                $obsDevDefecto = 'Los bienes se reciben formalmente para su respectiva inspección y revisión técnica en taller.';
+            } elseif ($destinosUnicos->contains('baja') || $destinosUnicos->contains('taller')) {
+                $obsDevDefecto = 'Los bienes se reciben formalmente en las instalaciones de CCISUR, quedando cada activo registrado según el estado físico y destino detallados en el cuadro anterior.';
+            } else {
+                $obsDevDefecto = 'Los bienes se reciben formalmente en las instalaciones de CCISUR a satisfacción de la administración sin novedades adicionales.';
+            }
+        } else {
+            if ($devolucion->estado_devuelto === 'Dañado / Defectuoso') {
+                $obsDevDefecto = 'El bien se recibe formalmente con averías físicas o fallas no reparables, procediendo a su desincorporación y pase al archivo de bajas.';
+            } elseif ($devolucion->estado_devuelto === 'En reparación / En revisión') {
+                $obsDevDefecto = 'El bien se recibe formalmente para su respectiva inspección y revisión técnica en taller.';
+            } else {
+                $obsDevDefecto = 'El bien se recibe formalmente en las instalaciones de CCISUR a satisfacción de la administración sin novedades adicionales.';
+            }
+        }
+    @endphp
+
     <!-- 3. Observaciones de Recepción -->
     <div class="section-title">3. Observaciones y Evaluación de Entrega</div>
     <table class="info-table">
         <tr>
             <th style="width: 25%;">Observaciones:</th>
-            <td>
-                @if (!empty($devolucion->observaciones_pdf))
-                    {{ $devolucion->observaciones_pdf }}
-                @elseif ($devolucion->estado_devuelto === 'Dañado / Defectuoso')
-                    El bien se recibe formalmente con averías físicas o fallas no reparables, procediendo a su desincorporación y pase al archivo de bajas.
-                @elseif ($devolucion->estado_devuelto === 'En reparación / En revisión')
-                    El bien se recibe formalmente para su respectiva inspección y revisión técnica en taller.
-                @else
-                    El bien se recibe formalmente en las instalaciones de CCISUR a satisfacción de la administración sin novedades adicionales.
-                @endif
-            </td>
+            <td>{{ !empty($devolucion->observaciones_pdf) ? $devolucion->observaciones_pdf : $obsDevDefecto }}</td>
         </tr>
     </table>
 
@@ -517,7 +531,11 @@
     <div class="keep-together">
         <div class="clause-box">
             <strong>Constancia de Recepción y Finiquito:</strong>
-            Por medio de la presente se hace constar que el custodio ha entregado formalmente a la Cámara de Comercio e Industrias del Sur (CCISUR) el bien institucional antes detallado, quedando plenamente liberado de la custodia material y responsabilidad directa sobre el mismo a partir de la fecha suscrita en este documento.
+            @if ($esPluralDev)
+                Por medio de la presente se hace constar que el custodio ha entregado formalmente a la Cámara de Comercio e Industrias del Sur (CCISUR) los bienes institucionales antes detallados, quedando plenamente liberado de la custodia material y responsabilidad directa sobre los mismos a partir de la fecha suscrita en este documento.
+            @else
+                Por medio de la presente se hace constar que el custodio ha entregado formalmente a la Cámara de Comercio e Industrias del Sur (CCISUR) el bien institucional antes detallado, quedando plenamente liberado de la custodia material y responsabilidad directa sobre el mismo a partir de la fecha suscrita en este documento.
+            @endif
         </div>
 
         <!-- Firmas -->
