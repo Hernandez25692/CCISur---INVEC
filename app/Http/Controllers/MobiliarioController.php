@@ -204,21 +204,16 @@ class MobiliarioController extends Controller
     {
         Gate::authorize('admin');
 
-        $tipoNormalizado = Mobiliario::normalizarTipo($request->input('tipo'));
-        $request->merge(['tipo' => $tipoNormalizado]);
-
+        // El tipo de mobiliario es inmutable tras su registro
         $validated = $request->validate([
             'nombre' => ['required', 'string', 'max:255'],
-            'tipo' => ['required', 'string', 'max:100'],
             'ubicacion' => ['required', 'string', Rule::in(Mobiliario::UBICACIONES)],
             'estado' => ['nullable', Rule::in(Mobiliario::ESTADOS_MANUALES)],
             'fecha_registro' => ['required', 'date'],
             'es_area_comun' => ['nullable', 'boolean'],
-        ], [
-            'tipo.required' => 'Debe seleccionar o indicar un tipo de mobiliario.',
         ]);
 
-        $validated['tipo'] = $tipoNormalizado;
+        $validated['tipo'] = $mobiliario->tipo;
 
         return DB::transaction(function () use ($request, $mobiliario, $validated): RedirectResponse {
             $mobiliarioBloqueado = Mobiliario::lockForUpdate()->findOrFail($mobiliario->id);
