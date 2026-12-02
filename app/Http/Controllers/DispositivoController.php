@@ -6,6 +6,7 @@ use App\Exports\DispositivosExport;
 use App\Models\Dispositivo;
 use App\Models\HistorialCambioHardware;
 use App\Models\MantenimientoDispositivo;
+use App\Support\SmartBack;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -460,7 +461,16 @@ class DispositivoController extends Controller
 
         $dispositivos = $query->latest('deleted_at')->orderByDesc('id')->paginate(15)->withQueryString();
 
-        return view('dispositivos.bajas', compact('dispositivos', 'hayFiltros'));
+        $fallbackUrl = route('dispositivos.index');
+        $backUrl = $request->filled('return_to')
+            ? SmartBack::url($fallbackUrl, (string) $request->query('return_to'))
+            : $fallbackUrl;
+        $returnToSeguro = $backUrl !== $fallbackUrl ? $backUrl : null;
+        $backLabel = $returnToSeguro === null
+            ? 'Volver a Inventario de Dispositivos'
+            : SmartBack::label($backUrl, 'Volver a Inventario de Dispositivos');
+
+        return view('dispositivos.bajas', compact('dispositivos', 'hayFiltros', 'backUrl', 'backLabel', 'returnToSeguro'));
     }
 
     // Reactivar dispositivo dado de baja
@@ -473,6 +483,16 @@ class DispositivoController extends Controller
 
             if (! $dispositivo) {
                 return redirect()->route('dispositivos.bajas')->with('info', 'El dispositivo ya fue reactivado o no se encuentra en bajas.');
+            }
+
+            $user = Auth::user();
+            if ($dispositivo->plazoReactivacionExpirado($user)) {
+                $motivo = $dispositivo->motivoPlazoReactivacionVencido($user);
+                $destino = $request->input('from') === 'historial'
+                    ? route('dispositivos.historial', $dispositivo->id)
+                    : route('dispositivos.bajas');
+
+                return redirect($destino)->with('error', $motivo);
             }
 
             if ($dispositivo->mantenimientoActivo()->exists()) {

@@ -79,6 +79,12 @@ trait TieneEstadoInventario
         self::DISPONIBILIDAD_NO_APLICA => 'bg-gray-100 text-gray-600 ring-gray-500/20',
     ];
 
+    public const DIAS_HABILES_REACTIVACION_ADMIN = 3;
+
+    public const DIAS_HABILES_REACTIVACION_SUPERADMIN = 10;
+
+    public const DIAS_HABILES_AVISO_POR_VENCER = 1;
+
     public static function esEstadoAsignable(string $estado): bool
     {
         return ! in_array($estado, self::ESTADOS_NO_ASIGNABLES, true);
@@ -338,5 +344,142 @@ trait TieneEstadoInventario
             ->where(function (Builder $q): void {
                 $q->whereIn('estado', self::ESTADOS_NO_ASIGNABLES);
             });
+    }
+
+    /**
+     * Cantidad de días hábiles permitidos para reactivar el bien según el rol del usuario.
+     */
+    public function diasHabilesReactivacionPara(?User $user = null): int
+    {
+        $user = $user ?? auth()->user();
+
+        return $user?->esSuperAdmin()
+            ? self::DIAS_HABILES_REACTIVACION_SUPERADMIN
+            : self::DIAS_HABILES_REACTIVACION_ADMIN;
+    }
+
+    /**
+     * Fecha y hora límite en que el usuario indicado puede reactivar este bien dado de baja.
+     */
+    public function fechaLimiteReactivacion(?User $user = null): ?\Illuminate\Support\Carbon
+    {
+        if (! $this->trashed() || ! $this->deleted_at) {
+            return null;
+        }
+
+        return $this->deleted_at->copy()->addWeekdays($this->diasHabilesReactivacionPara($user));
+    }
+
+    /**
+     * Indica si ya venció el plazo de reactivación para el usuario indicado.
+     */
+    public function plazoReactivacionExpirado(?User $user = null): bool
+    {
+        $limite = $this->fechaLimiteReactivacion($user);
+
+        if (! $limite) {
+            return false;
+        }
+
+        return now()->greaterThan($limite);
+    }
+
+    /**
+     * Indica si el plazo estándar de Administrador (3 días hábiles) ya venció.
+     */
+    public function plazoReactivacionAdminExpirado(): bool
+    {
+        if (! $this->trashed() || ! $this->deleted_at) {
+            return false;
+        }
+
+        return now()->greaterThan($this->deleted_at->copy()->addWeekdays(self::DIAS_HABILES_REACTIVACION_ADMIN));
+    }
+
+    /**
+     * Indica si el bien sigue dentro del plazo de reactivación y le queda 1 día hábil o menos para vencer.
+     */
+    public function plazoReactivacionPorVencer(?User $user = null): bool
+    {
+        $limite = $this->fechaLimiteReactivacion($user);
+
+        if (! $limite || now()->greaterThan($limite)) {
+            return false;
+        }
+
+        return now()->copy()->addWeekdays(self::DIAS_HABILES_AVISO_POR_VENCER)->greaterThanOrEqualTo($limite);
+    }
+
+    /**
+     * Cantidad de días hábiles restantes (redondeado hacia arriba) para reactivar el bien.
+     */
+    public function diasHabilesRestantesReactivacion(?User $user = null): int
+    {
+        $limite = $this->fechaLimiteReactivacion($user);
+
+        if (! $limite || now()->greaterThan($limite)) {
+            return 0;
+        }
+
+        $cursor = now()->copy();
+        $dias = 0;
+
+        while ($cursor->lessThan($limite)) {
+            $cursor->addWeekday();
+            $dias++;
+
+            if ($dias >= self::DIAS_HABILES_REACTIVACION_SUPERADMIN + 1) {
+                break;
+            }
+        }
+
+        return $dias;
+    }
+
+    /**
+     * Etiqueta legible del tiempo restante para reactivar el bien.
+     */
+    public function etiquetaTiempoRestanteReactivacion(?User $user = null): ?string
+    {
+        $limite = $this->fechaLimiteReactivacion($user);
+
+        if (! $limite) {
+            return null;
+        }
+
+        if (now()->greaterThan($limite)) {
+            return 'Plazo vencido';
+        }
+
+        if ($limite->isSameDay(now())) {
+            return 'Vence hoy · '.$limite->format('h:i A');
+        }
+
+        $dias = $this->diasHabilesRestantesReactivacion($user);
+
+        return $dias === 1
+            ? 'Queda 1 día hábil'
+            : "Quedan {$dias} días hábiles";
+    }
+
+    /**
+     * Mensaje descriptivo cuando el plazo de reactivación del bien ya expiró.
+     */
+    public function motivoPlazoReactivacionVencido(?User $user = null): ?string
+    {
+        $user = $user ?? auth()->user();
+
+        if (! $this->plazoReactivacionExpirado($user)) {
+            return null;
+        }
+
+        $limite = $this->fechaLimiteReactivacion($user);
+        $etiquetaBien = static::ETIQUETA_BIEN;
+        $plazo = $user?->esSuperAdmin()
+            ? self::DIAS_HABILES_REACTIVACION_SUPERADMIN.' días hábiles (Superadministrador)'
+            : self::DIAS_HABILES_REACTIVACION_ADMIN.' días hábiles (Administrador)';
+        $limiteTexto = $limite ? $limite->format('d/m/Y h:i A') : 'fecha límite';
+
+        return "El plazo para reactivar este {$etiquetaBien} ha expirado ({$plazo}, venció el {$limiteTexto}).";
     }
 }

@@ -48,6 +48,9 @@
 
     </div>
 
+    <!-- Recordatorio flotante de bienes dados de baja con plazo de reactivación por vencer -->
+    <x-alerta-reactivacion-flotante />
+
     <!-- Alertas accesibles de respaldo -->
     @if (session('success'))
         <div id="flash-success" role="status"
@@ -323,6 +326,35 @@
                     .replace(/'/g, '&#039;');
             }
 
+            // Aviso informativo cuando el plazo de reactivación de un bien ya venció
+            document.addEventListener('click', function (event) {
+                const btn = event.target.closest('button[data-swal-plazo-vencido-bien]');
+                if (!btn) {
+                    return;
+                }
+
+                const etiqueta = btn.dataset.swalEtiqueta || '';
+                const motivo = btn.dataset.swalMotivo || 'El plazo para reactivar este bien ha expirado.';
+
+                if (typeof window.Swal === 'undefined') {
+                    window.alert(motivo);
+                    return;
+                }
+
+                window.Swal.fire({
+                    icon: 'warning',
+                    title: 'Plazo de reactivación vencido',
+                    html: `
+                        <div class="text-left text-xs text-gray-600 space-y-2 mt-1">
+                            ${etiqueta ? `<p class="font-mono text-[11px] font-semibold text-brand-navy">${escapeSwal(etiqueta)}</p>` : ''}
+                            <p>${escapeSwal(motivo)}</p>
+                        </div>
+                    `,
+                    confirmButtonText: 'Entendido',
+                    confirmButtonColor: '#031940',
+                });
+            });
+
             // Confirmación SweetAlert2 para reactivar un bien
             document.addEventListener('submit', function (event) {
                 const form = event.target.closest('form[data-swal-confirm-reactivar-bien]');
@@ -334,6 +366,8 @@
 
                 const nombre = form.dataset.swalNombre || 'este bien';
                 const etiqueta = form.dataset.swalEtiqueta ? ` (${form.dataset.swalEtiqueta})` : '';
+                const esSuperAdmin = form.dataset.swalEsSuperadmin === '1';
+                const plazoAdminVencido = form.dataset.swalPlazoAdminVencido === '1';
 
                 if (typeof window.Swal === 'undefined') {
                     if (window.confirm(`¿Reactivar «${nombre}»${etiqueta}? Volverá a estar en el inventario activo.`)) {
@@ -343,12 +377,19 @@
                     return;
                 }
 
+                const avisoVentanaExtendida = (esSuperAdmin && plazoAdminVencido)
+                    ? `<div class="p-2.5 bg-blue-50 rounded-lg border border-blue-200 text-[11px] text-blue-900">
+                           <strong>Ventana extendida de Superadministrador:</strong> el plazo regular de 3 días hábiles ya venció; esta reactivación se realiza bajo su permiso de 10 días hábiles.
+                       </div>`
+                    : '';
+
                 window.Swal.fire({
                     icon: 'question',
                     title: '¿Reactivar este bien?',
                     html: `
                         <div class="text-left text-xs text-gray-600 space-y-3 mt-2">
                             <p>«<strong>${escapeSwal(nombre)}</strong>»${escapeSwal(etiqueta)} volverá a aparecer en el inventario activo.</p>
+                            ${avisoVentanaExtendida}
                             <div class="p-3 bg-amber-50 rounded-lg border border-amber-200">
                                 <label class="flex items-start gap-2 cursor-pointer font-semibold text-amber-950 text-xs">
                                     <input type="checkbox" id="swal_enviar_a_taller" class="mt-0.5 rounded border-gray-300 text-amber-600 focus:ring-amber-500">

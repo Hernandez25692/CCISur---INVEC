@@ -23,18 +23,32 @@
             @can('admin')
                 <div class="flex flex-wrap items-center gap-2">
                     @if ($dispositivo->trashed())
-                        <form action="{{ route('dispositivos.reactivar', $dispositivo->id) }}" method="POST" class="inline"
-                            data-swal-confirm-reactivar-bien
-                            data-swal-nombre="{{ $dispositivo->nombre }}"
-                            data-swal-etiqueta="{{ $dispositivo->etiqueta }}">
-                            @csrf
-                            <input type="hidden" name="from" value="historial">
-                            <button type="submit"
-                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold shadow-sm hover:bg-emerald-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition cursor-pointer">
-                                <i class="fas fa-undo text-xs" aria-hidden="true"></i>
-                                Reactivar Dispositivo
+                        @if ($dispositivo->plazoReactivacionExpirado(auth()->user()))
+                            <button type="button"
+                                data-swal-plazo-vencido-bien
+                                data-swal-etiqueta="{{ $dispositivo->etiqueta }}"
+                                data-swal-motivo="{{ $dispositivo->motivoPlazoReactivacionVencido(auth()->user()) }}"
+                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold shadow-sm hover:bg-amber-100 transition cursor-pointer"
+                                title="{{ $dispositivo->motivoPlazoReactivacionVencido(auth()->user()) }}">
+                                <i class="fas fa-lock text-xs" aria-hidden="true"></i>
+                                Plazo vencido
                             </button>
-                        </form>
+                        @else
+                            <form action="{{ route('dispositivos.reactivar', $dispositivo->id) }}" method="POST" class="inline"
+                                data-swal-confirm-reactivar-bien
+                                data-swal-nombre="{{ $dispositivo->nombre }}"
+                                data-swal-etiqueta="{{ $dispositivo->etiqueta }}"
+                                data-swal-es-superadmin="{{ auth()->user()?->esSuperAdmin() ? '1' : '0' }}"
+                                data-swal-plazo-admin-vencido="{{ $dispositivo->plazoReactivacionAdminExpirado() ? '1' : '0' }}">
+                                @csrf
+                                <input type="hidden" name="from" value="historial">
+                                <button type="submit"
+                                    class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold shadow-sm hover:bg-emerald-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition cursor-pointer">
+                                    <i class="fas fa-undo text-xs" aria-hidden="true"></i>
+                                    Reactivar Dispositivo
+                                </button>
+                            </form>
+                        @endif
                     @else
                         <a href="{{ route('dispositivos.edit', ['dispositivo' => $dispositivo->id, 'from' => 'historial']) }}"
                             class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-brand-navy text-xs font-semibold shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-gold transition">

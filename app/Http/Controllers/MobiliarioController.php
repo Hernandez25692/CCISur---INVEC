@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\MobiliarioExport;
 use App\Models\MantenimientoMobiliario;
 use App\Models\Mobiliario;
+use App\Support\SmartBack;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -352,7 +353,16 @@ class MobiliarioController extends Controller
 
         $mobiliarios = $query->latest('deleted_at')->orderByDesc('id')->paginate(15)->withQueryString();
 
-        return view('mobiliario.bajas', compact('mobiliarios', 'hayFiltros'));
+        $fallbackUrl = route('mobiliario.index');
+        $backUrl = $request->filled('return_to')
+            ? SmartBack::url($fallbackUrl, (string) $request->query('return_to'))
+            : $fallbackUrl;
+        $returnToSeguro = $backUrl !== $fallbackUrl ? $backUrl : null;
+        $backLabel = $returnToSeguro === null
+            ? 'Volver a Inventario de Mobiliario'
+            : SmartBack::label($backUrl, 'Volver a Inventario de Mobiliario');
+
+        return view('mobiliario.bajas', compact('mobiliarios', 'hayFiltros', 'backUrl', 'backLabel', 'returnToSeguro'));
     }
 
     // Reactivar mobiliario dado de baja
@@ -365,6 +375,16 @@ class MobiliarioController extends Controller
 
             if (! $mobiliario) {
                 return redirect()->route('mobiliario.bajas')->with('info', 'El mobiliario ya fue reactivado o no se encuentra en bajas.');
+            }
+
+            $user = Auth::user();
+            if ($mobiliario->plazoReactivacionExpirado($user)) {
+                $motivo = $mobiliario->motivoPlazoReactivacionVencido($user);
+                $destino = $request->input('from') === 'historial'
+                    ? route('mobiliario.historial', $mobiliario->id)
+                    : route('mobiliario.bajas');
+
+                return redirect($destino)->with('error', $motivo);
             }
 
             if ($mobiliario->mantenimientoActivo()->exists()) {

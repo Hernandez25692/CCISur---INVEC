@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AlertaReactivacionController;
 use App\Http\Controllers\AsignacionController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\DashboardController;
@@ -72,6 +73,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Módulo de Impresión de Etiquetas de Inventario (Pliegos Carta 24x y unitarias)
     Route::middleware(['can:admin'])->group(function () {
+        Route::post('/alertas-reactivacion/silenciar', [AlertaReactivacionController::class, 'silenciar'])
+            ->name('alertas-reactivacion.silenciar');
         Route::get('/etiquetas', [EtiquetaController::class, 'index'])->name('etiquetas.index');
         Route::post('/etiquetas/pdf', [EtiquetaController::class, 'generarPdf'])->name('etiquetas.pdf');
         Route::get('/etiquetas/individual/{tipo}/{id}', [EtiquetaController::class, 'individual'])->name('etiquetas.individual');

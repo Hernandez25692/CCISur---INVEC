@@ -3,10 +3,10 @@
         <!-- Encabezado con navegación de regreso -->
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-                <a href="{{ route('mobiliario.index') }}"
+                <a href="{{ $backUrl ?? route('mobiliario.index') }}"
                     class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-navy hover:text-brand-gold-700 transition mb-2">
                     <i class="fas fa-arrow-left text-[10px]" aria-hidden="true"></i>
-                    Volver a Inventario de Mobiliario
+                    {{ $backLabel ?? 'Volver a Inventario de Mobiliario' }}
                 </a>
                 <h1 class="text-2xl sm:text-3xl font-bold text-brand-navy">Mobiliario Dado de Baja</h1>
                 <p class="mt-1 text-sm text-gray-500">Archivo histórico de muebles descartados, desincorporados o chatarrizados</p>
@@ -47,6 +47,9 @@
             <form id="filtroMobiliarioBajasForm" method="GET" action="{{ route('mobiliario.bajas') }}"
                 :class="{ 'block': mostrarFiltros, 'hidden': !mostrarFiltros }"
                 class="{{ ($hayFiltros ?? false) ? 'block' : 'hidden' }} sm:block p-5">
+                @if (! empty($returnToSeguro))
+                    <input type="hidden" name="return_to" value="{{ $returnToSeguro }}">
+                @endif
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div>
                         <label for="filtro_nombre" class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1">
@@ -147,7 +150,7 @@
                 </div>
 
                 <div class="flex flex-wrap items-center justify-end gap-2.5 mt-4 pt-4 border-t border-gray-100">
-                    <a href="{{ route('mobiliario.bajas') }}"
+                    <a href="{{ route('mobiliario.bajas', ! empty($returnToSeguro) ? ['return_to' => $returnToSeguro] : []) }}"
                         class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-gold transition">
                         Limpiar
                     </a>
@@ -251,6 +254,21 @@
                                                 <span>{{ $m->dadoDeBajaPor->name }}</span>
                                             </div>
                                         @endif
+                                        @can('admin')
+                                            @php
+                                                $plazoVencido = $m->plazoReactivacionExpirado(auth()->user());
+                                                $porVencer = ! $plazoVencido && $m->plazoReactivacionPorVencer(auth()->user());
+                                                $etiquetaPlazo = $m->etiquetaTiempoRestanteReactivacion(auth()->user());
+                                            @endphp
+                                            @if ($etiquetaPlazo)
+                                                <div class="mt-1">
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ring-1 ring-inset {{ $plazoVencido ? 'bg-gray-100 text-gray-500 ring-gray-300/70' : ($porVencer ? 'bg-amber-50 text-amber-800 ring-amber-400/50' : 'bg-blue-50 text-blue-700 ring-blue-300/50') }}">
+                                                        <i class="fas {{ $plazoVencido ? 'fa-lock' : 'fa-clock' }} text-[9px]" aria-hidden="true"></i>
+                                                        {{ $etiquetaPlazo }}
+                                                    </span>
+                                                </div>
+                                            @endif
+                                        @endcan
                                     </td>
                                     <td class="px-4 py-3 whitespace-nowrap text-right">
                                         <div class="inline-flex items-center justify-end gap-1.5">
@@ -270,18 +288,32 @@
                                             </a>
 
                                             @can('admin')
-                                                <form action="{{ route('mobiliario.reactivar', $m->id) }}" method="POST" class="inline"
-                                                    data-swal-confirm-reactivar-bien
-                                                    data-swal-nombre="{{ $m->nombre }}"
-                                                    data-swal-etiqueta="{{ $m->etiqueta }}">
-                                                    @csrf
-                                                    <button type="submit"
-                                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-600 hover:text-white transition"
-                                                        title="Reactivar mueble">
-                                                        <i class="fas fa-undo text-xs" aria-hidden="true"></i>
-                                                        <span>Reactivar</span>
+                                                @if ($plazoVencido ?? $m->plazoReactivacionExpirado(auth()->user()))
+                                                    <button type="button"
+                                                        data-swal-plazo-vencido-bien
+                                                        data-swal-etiqueta="{{ $m->etiqueta }}"
+                                                        data-swal-motivo="{{ $m->motivoPlazoReactivacionVencido(auth()->user()) }}"
+                                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold hover:bg-amber-100 transition cursor-pointer"
+                                                        title="{{ $m->motivoPlazoReactivacionVencido(auth()->user()) }}">
+                                                        <i class="fas fa-lock text-[11px]" aria-hidden="true"></i>
+                                                        <span>Plazo vencido</span>
                                                     </button>
-                                                </form>
+                                                @else
+                                                    <form action="{{ route('mobiliario.reactivar', $m->id) }}" method="POST" class="inline"
+                                                        data-swal-confirm-reactivar-bien
+                                                        data-swal-nombre="{{ $m->nombre }}"
+                                                        data-swal-etiqueta="{{ $m->etiqueta }}"
+                                                        data-swal-es-superadmin="{{ auth()->user()?->esSuperAdmin() ? '1' : '0' }}"
+                                                        data-swal-plazo-admin-vencido="{{ $m->plazoReactivacionAdminExpirado() ? '1' : '0' }}">
+                                                        @csrf
+                                                        <button type="submit"
+                                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-600 hover:text-white transition cursor-pointer"
+                                                            title="Reactivar mueble">
+                                                            <i class="fas fa-undo text-xs" aria-hidden="true"></i>
+                                                            <span>Reactivar</span>
+                                                        </button>
+                                                    </form>
+                                                @endif
                                             @endcan
                                         </div>
                                     </td>
@@ -314,6 +346,21 @@
                                     <p><span class="font-semibold text-brand-navy">Motivo de baja:</span> {{ $m->motivo_baja }}</p>
                                 @endif
                                 <p><span class="font-semibold text-brand-navy">Fecha de baja:</span> {{ $m->deleted_at?->format('d/m/Y h:i A') ?? 'N/A' }}@if ($m->dadoDeBajaPor) por {{ $m->dadoDeBajaPor->name }}@endif</p>
+                                @can('admin')
+                                    @php
+                                        $plazoVencidoMovil = $m->plazoReactivacionExpirado(auth()->user());
+                                        $porVencerMovil = ! $plazoVencidoMovil && $m->plazoReactivacionPorVencer(auth()->user());
+                                        $etiquetaPlazoMovil = $m->etiquetaTiempoRestanteReactivacion(auth()->user());
+                                    @endphp
+                                    @if ($etiquetaPlazoMovil)
+                                        <p class="pt-0.5">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ring-1 ring-inset {{ $plazoVencidoMovil ? 'bg-gray-100 text-gray-500 ring-gray-300/70' : ($porVencerMovil ? 'bg-amber-50 text-amber-800 ring-amber-400/50' : 'bg-blue-50 text-blue-700 ring-blue-300/50') }}">
+                                                <i class="fas {{ $plazoVencidoMovil ? 'fa-lock' : 'fa-clock' }} text-[9px]" aria-hidden="true"></i>
+                                                {{ $etiquetaPlazoMovil }}
+                                            </span>
+                                        </p>
+                                    @endif
+                                @endcan
                             </div>
 
                             <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
@@ -324,17 +371,30 @@
                                 </a>
 
                                 @can('admin')
-                                    <form action="{{ route('mobiliario.reactivar', $m->id) }}" method="POST" class="inline"
-                                        data-swal-confirm-reactivar-bien
-                                        data-swal-nombre="{{ $m->nombre }}"
-                                        data-swal-etiqueta="{{ $m->etiqueta }}">
-                                        @csrf
-                                        <button type="submit"
-                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-600 hover:text-white transition">
-                                            <i class="fas fa-undo text-[11px]" aria-hidden="true"></i>
-                                            Reactivar
+                                    @if ($plazoVencidoMovil ?? $m->plazoReactivacionExpirado(auth()->user()))
+                                        <button type="button"
+                                            data-swal-plazo-vencido-bien
+                                            data-swal-etiqueta="{{ $m->etiqueta }}"
+                                            data-swal-motivo="{{ $m->motivoPlazoReactivacionVencido(auth()->user()) }}"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold hover:bg-amber-100 transition cursor-pointer">
+                                            <i class="fas fa-lock text-[11px]" aria-hidden="true"></i>
+                                            Plazo vencido
                                         </button>
-                                    </form>
+                                    @else
+                                        <form action="{{ route('mobiliario.reactivar', $m->id) }}" method="POST" class="inline"
+                                            data-swal-confirm-reactivar-bien
+                                            data-swal-nombre="{{ $m->nombre }}"
+                                            data-swal-etiqueta="{{ $m->etiqueta }}"
+                                            data-swal-es-superadmin="{{ auth()->user()?->esSuperAdmin() ? '1' : '0' }}"
+                                            data-swal-plazo-admin-vencido="{{ $m->plazoReactivacionAdminExpirado() ? '1' : '0' }}">
+                                            @csrf
+                                            <button type="submit"
+                                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-600 hover:text-white transition cursor-pointer">
+                                                <i class="fas fa-undo text-[11px]" aria-hidden="true"></i>
+                                                Reactivar
+                                            </button>
+                                        </form>
+                                    @endif
                                 @endcan
                             </div>
                         </div>

@@ -28,18 +28,32 @@
             @can('admin')
                 @if ($mobiliario->trashed())
                     <div class="flex flex-wrap items-center gap-2">
-                        <form action="{{ route('mobiliario.reactivar', $mobiliario->id) }}" method="POST" class="inline"
-                            data-swal-confirm-reactivar-bien
-                            data-swal-nombre="{{ $mobiliario->nombre }}"
-                            data-swal-etiqueta="{{ $mobiliario->etiqueta }}">
-                            @csrf
-                            <input type="hidden" name="from" value="historial">
-                            <button type="submit"
-                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold shadow-sm hover:bg-emerald-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition cursor-pointer">
-                                <i class="fas fa-undo text-xs" aria-hidden="true"></i>
-                                Reactivar Mueble
+                        @if ($mobiliario->plazoReactivacionExpirado(auth()->user()))
+                            <button type="button"
+                                data-swal-plazo-vencido-bien
+                                data-swal-etiqueta="{{ $mobiliario->etiqueta }}"
+                                data-swal-motivo="{{ $mobiliario->motivoPlazoReactivacionVencido(auth()->user()) }}"
+                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold shadow-sm hover:bg-amber-100 transition cursor-pointer"
+                                title="{{ $mobiliario->motivoPlazoReactivacionVencido(auth()->user()) }}">
+                                <i class="fas fa-lock text-xs" aria-hidden="true"></i>
+                                Plazo vencido
                             </button>
-                        </form>
+                        @else
+                            <form action="{{ route('mobiliario.reactivar', $mobiliario->id) }}" method="POST" class="inline"
+                                data-swal-confirm-reactivar-bien
+                                data-swal-nombre="{{ $mobiliario->nombre }}"
+                                data-swal-etiqueta="{{ $mobiliario->etiqueta }}"
+                                data-swal-es-superadmin="{{ auth()->user()?->esSuperAdmin() ? '1' : '0' }}"
+                                data-swal-plazo-admin-vencido="{{ $mobiliario->plazoReactivacionAdminExpirado() ? '1' : '0' }}">
+                                @csrf
+                                <input type="hidden" name="from" value="historial">
+                                <button type="submit"
+                                    class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold shadow-sm hover:bg-emerald-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition cursor-pointer">
+                                    <i class="fas fa-undo text-xs" aria-hidden="true"></i>
+                                    Reactivar Mueble
+                                </button>
+                            </form>
+                        @endif
                     </div>
                 @else
                     <div class="flex flex-wrap items-center gap-2">
