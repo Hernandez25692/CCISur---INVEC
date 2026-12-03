@@ -41,7 +41,7 @@ class MantenimientoDispositivoController extends Controller
             'motivo_falla.max' => 'El motivo no puede exceder 2000 caracteres.',
         ]);
 
-        return DB::transaction(function () use ($dispositivo, $validated): RedirectResponse {
+        return DB::transaction(function () use ($request, $dispositivo, $validated): RedirectResponse {
             $dispositivoBloqueado = Dispositivo::withTrashed()->lockForUpdate()->findOrFail($dispositivo->id);
 
             // Bloquear ingreso a taller si el dispositivo está en el archivo de bajas (🔴-1)
@@ -57,6 +57,11 @@ class MantenimientoDispositivoController extends Controller
             $asignacionActiva = $dispositivoBloqueado->asignacionActivaActual();
             $estadoAnterior = $dispositivoBloqueado->estado;
             $esAreaComun = (bool) ($asignacionActiva?->es_area_comun ?? $dispositivoBloqueado->esEquipoAreaComun());
+            $esGarantiaProveedor = $request->boolean('es_garantia_proveedor') && $dispositivoBloqueado->tieneGarantiaVigente();
+            $tallerProveedor = $validated['taller_proveedor'] ?: null;
+            if ($esGarantiaProveedor && $tallerProveedor === null) {
+                $tallerProveedor = $dispositivoBloqueado->documentoGarantia?->proveedor;
+            }
 
             MantenimientoDispositivo::create([
                 'dispositivo_id' => $dispositivoBloqueado->id,
@@ -65,8 +70,9 @@ class MantenimientoDispositivoController extends Controller
                 'empleado_id' => $asignacionActiva?->empleado_id,
                 'tipo' => $validated['tipo'],
                 'motivo_falla' => $validated['motivo_falla'],
-                'taller_proveedor' => $validated['taller_proveedor'] ?: null,
+                'taller_proveedor' => $tallerProveedor,
                 'estado' => MantenimientoDispositivo::ESTADO_EN_PROCESO,
+                'es_garantia_proveedor' => $esGarantiaProveedor,
                 'fecha_inicio' => now(),
                 'estado_fisico_anterior' => $estadoAnterior,
                 'es_area_comun' => $esAreaComun,

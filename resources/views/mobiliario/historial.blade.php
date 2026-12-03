@@ -597,6 +597,12 @@
                                     <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-medium">
                                         {{ $m->tipo }}
                                     </span>
+                                    @if ($m->es_garantia_proveedor)
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                                            <i class="fas fa-shield-alt text-[10px]" aria-hidden="true"></i>
+                                            Por Garantía
+                                        </span>
+                                    @endif
                                     <span class="text-xs text-gray-500 font-medium">
                                         <i class="far fa-calendar-alt text-brand-gold-600 mr-1" aria-hidden="true"></i>
                                         {{ $m->fecha_inicio?->format('d/m/Y h:i A') ?? 'N/A' }}
@@ -722,6 +728,8 @@
                             </span>
                         @endif
                     </div>
+
+                    <x-garantia-taller-radio :bien="$mobiliario" />
 
                     <div>
                         <label for="tipo_mantenimiento" class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1">

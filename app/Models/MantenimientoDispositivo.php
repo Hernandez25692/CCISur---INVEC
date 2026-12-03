@@ -39,6 +39,7 @@ class MantenimientoDispositivo extends Model
         'motivo_falla',
         'taller_proveedor',
         'estado',
+        'es_garantia_proveedor',
         'fecha_inicio',
         'fecha_fin',
         'solucion_aplicada',
@@ -52,6 +53,7 @@ class MantenimientoDispositivo extends Model
         'fecha_inicio' => 'datetime',
         'fecha_fin' => 'datetime',
         'es_area_comun' => 'boolean',
+        'es_garantia_proveedor' => 'boolean',
     ];
 
     public function dispositivo(): BelongsTo

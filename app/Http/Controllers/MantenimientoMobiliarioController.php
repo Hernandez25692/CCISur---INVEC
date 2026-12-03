@@ -41,7 +41,7 @@ class MantenimientoMobiliarioController extends Controller
             'motivo_falla.max' => 'El motivo no puede exceder 2000 caracteres.',
         ]);
 
-        return DB::transaction(function () use ($mobiliario, $validated): RedirectResponse {
+        return DB::transaction(function () use ($request, $mobiliario, $validated): RedirectResponse {
             $mobiliarioBloqueado = Mobiliario::withTrashed()->lockForUpdate()->findOrFail($mobiliario->id);
 
             // Bloquear ingreso a taller si el bien está en el archivo de bajas (🔴-1)
@@ -57,6 +57,11 @@ class MantenimientoMobiliarioController extends Controller
             $asignacionActiva = $mobiliarioBloqueado->asignacionActivaActual();
             $estadoAnterior = $mobiliarioBloqueado->estado;
             $esAreaComun = (bool) ($asignacionActiva?->es_area_comun ?? $mobiliarioBloqueado->esEquipoAreaComun());
+            $esGarantiaProveedor = $request->boolean('es_garantia_proveedor') && $mobiliarioBloqueado->tieneGarantiaVigente();
+            $tallerProveedor = $validated['taller_proveedor'] ?: null;
+            if ($esGarantiaProveedor && $tallerProveedor === null) {
+                $tallerProveedor = $mobiliarioBloqueado->documentoGarantia?->proveedor;
+            }
 
             MantenimientoMobiliario::create([
                 'mobiliario_id' => $mobiliarioBloqueado->id,
@@ -65,8 +70,9 @@ class MantenimientoMobiliarioController extends Controller
                 'empleado_id' => $asignacionActiva?->empleado_id,
                 'tipo' => $validated['tipo'],
                 'motivo_falla' => $validated['motivo_falla'],
-                'taller_proveedor' => $validated['taller_proveedor'] ?: null,
+                'taller_proveedor' => $tallerProveedor,
                 'estado' => MantenimientoMobiliario::ESTADO_EN_PROCESO,
+                'es_garantia_proveedor' => $esGarantiaProveedor,
                 'fecha_inicio' => now(),
                 'estado_fisico_anterior' => $estadoAnterior,
                 'es_area_comun' => $esAreaComun,
