@@ -6,6 +6,7 @@
         if (request()->filled('ubicacion')) $conteoFiltrosActivos++;
         if (request()->filled('estado')) $conteoFiltrosActivos++;
         if (request()->filled('disponibilidad')) $conteoFiltrosActivos++;
+        if (request()->filled('garantia')) $conteoFiltrosActivos++;
         if (request()->boolean('incluir_bajas')) $conteoFiltrosActivos++;
         $hayFiltrosForm = $conteoFiltrosActivos > 0;
     @endphp
@@ -225,6 +226,20 @@
                         </select>
                     </div>
 
+                    <div>
+                        <label for="filtro_garantia" class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1">
+                            Garantía
+                        </label>
+                        <select id="filtro_garantia" name="garantia"
+                            class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
+                            <option value="">Todas</option>
+                            <option value="vigente" @selected(request('garantia') === 'vigente')>Vigente</option>
+                            <option value="por_vencer" @selected(request('garantia') === 'por_vencer')>Por vencer (≤ 30 días)</option>
+                            <option value="vencida" @selected(request('garantia') === 'vencida')>Vencida</option>
+                            <option value="sin_garantia" @selected(request('garantia') === 'sin_garantia')>No aplica (sin garantía)</option>
+                        </select>
+                    </div>
+
                     <div class="sm:col-span-2 lg:col-span-1 xl:col-span-2">
                         <label for="filtro_incluir_bajas" class="block text-xs font-semibold text-brand-navy uppercase tracking-wider mb-1">
                             Histórico de registros
@@ -327,26 +342,26 @@
                         <caption class="sr-only">Listado de mobiliario registrado</caption>
                         <thead class="bg-brand-navy text-white">
                             <tr>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Etiqueta</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Mueble</th>
-                                <th scope="col" class="hidden xl:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Ubicación</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Estado</th>
-                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Disponibilidad</th>
-                                <th scope="col" class="hidden xl:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Registro</th>
-                                <th scope="col" class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">Acciones</th>
+                                <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Etiqueta</th>
+                                <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider min-w-[230px]">Mueble</th>
+                                <th scope="col" class="hidden xl:table-cell px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Ubicación / Registro</th>
+                                <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Estado</th>
+                                <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Disponibilidad</th>
+                                <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Garantía</th>
+                                <th scope="col" class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider">Acciones</th>
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-100">
                             @foreach ($mobiliarios as $item)
                                 <tr class="even:bg-gray-50/50 hover:bg-brand-gold-50/40 transition-colors">
-                                    <td class="px-4 py-3 whitespace-nowrap">
+                                    <td class="px-3 py-3 whitespace-nowrap">
                                         <a href="{{ route('mobiliario.historial', $item->id) }}"
                                             class="inline-block px-2.5 py-1 bg-brand-navy-50 text-brand-navy hover:bg-brand-navy hover:text-brand-gold text-xs font-mono font-medium rounded-md transition-colors"
                                             title="Ver hoja de vida e historial">
                                             {{ $item->etiqueta }}
                                         </a>
                                     </td>
-                                    <td class="px-4 py-3">
+                                    <td class="px-3 py-3">
                                         <div class="font-medium text-gray-900 flex items-center gap-1.5 flex-wrap">
                                             <a href="{{ route('mobiliario.historial', $item->id) }}"
                                                 class="text-brand-navy hover:text-brand-gold-700 hover:underline transition-colors font-semibold"
@@ -364,25 +379,26 @@
                                             <span class="xl:hidden"> · {{ $item->ubicacion }}</span>
                                         </div>
                                     </td>
-                                    <td class="hidden xl:table-cell px-4 py-3 text-gray-600">
-                                        {{ $item->ubicacion }}
+                                    <td class="hidden xl:table-cell px-3 py-3 whitespace-nowrap">
+                                        <div class="text-gray-700 font-medium">{{ $item->ubicacion }}</div>
+                                        <div class="text-[11px] text-gray-400">{{ $item->fecha_registro?->format('d/m/Y') ?? 'N/A' }}</div>
                                     </td>
-                                    <td class="px-4 py-3 whitespace-nowrap">
+                                    <td class="px-3 py-3 whitespace-nowrap">
                                         <span title="{{ $item->estado }}"
                                             class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset {{ $item->clase_estado }}">
                                             {{ $item->estado_corto }}
                                         </span>
                                     </td>
-                                    <td class="px-4 py-3 whitespace-nowrap">
+                                    <td class="px-3 py-3 whitespace-nowrap">
                                         <span title="{{ $item->disponibilidad_real }}"
                                             class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset {{ $item->clase_disponibilidad }}">
                                             {{ $item->disponibilidad_corta }}
                                         </span>
                                     </td>
-                                    <td class="hidden xl:table-cell px-4 py-3 whitespace-nowrap text-gray-600">
-                                        {{ $item->fecha_registro?->format('d/m/Y') ?? 'N/A' }}
+                                    <td class="px-3 py-3 whitespace-nowrap">
+                                        <x-garantia-badge :bien="$item" />
                                     </td>
-                                    <td class="px-4 py-3 whitespace-nowrap text-right font-medium">
+                                    <td class="px-3 py-3 whitespace-nowrap text-right font-medium">
                                         <div class="inline-flex items-center justify-end gap-1.5">
                                             <a href="{{ route('mobiliario.historial', $item->id) }}"
                                                 class="p-2 sm:p-1.5 rounded-lg text-brand-navy hover:bg-brand-navy-50 transition-colors"
@@ -457,10 +473,16 @@
                             </div>
 
                             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-50 text-xs text-gray-500">
-                                <span title="{{ $item->estado }}"
-                                    class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset {{ $item->clase_estado }}">
-                                    {{ $item->estado_corto }}
-                                </span>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span title="{{ $item->estado }}"
+                                        class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset {{ $item->clase_estado }}">
+                                        {{ $item->estado_corto }}
+                                    </span>
+                                    <span class="inline-flex items-center gap-1 text-[11px] text-gray-500">
+                                        <span>Garantía:</span>
+                                        <x-garantia-badge :bien="$item" />
+                                    </span>
+                                </div>
                                 <span>Registro: {{ $item->fecha_registro?->format('d/m/Y') ?? 'N/A' }}</span>
                             </div>
 

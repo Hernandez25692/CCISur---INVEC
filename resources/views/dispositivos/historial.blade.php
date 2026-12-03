@@ -443,6 +443,9 @@
             </div>
         @endif
 
+        <!-- Garantía y Trazabilidad de Registro -->
+        <x-garantia-historial-card :bien="$dispositivo" />
+
         <!-- Selector de Pestañas (Tabs) -->
         <div class="border-b border-gray-200 overflow-x-auto">
             <nav class="-mb-px flex space-x-4 sm:space-x-8 min-w-max" aria-label="Pestañas de la hoja de vida">

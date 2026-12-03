@@ -23,7 +23,7 @@
             </div>
         @endif
 
-        <form action="{{ route('mobiliario.store') }}" method="POST"
+        <form action="{{ route('mobiliario.store') }}" method="POST" enctype="multipart/form-data"
             x-data="{
                 tipoMobSeleccionado: @js(! empty($duplicarDe) ? $duplicarDe->tipo : old('tipo', '')),
                 especificacionesPorTipo: @js($especificacionesPorTipo ?? []),
@@ -239,6 +239,9 @@
                     </template>
                 </div>
             </div>
+
+            <!-- Garantía y Factura -->
+            <x-garantia-form-section :documentos-garantia="$documentosGarantia ?? []" />
 
             <!-- Fecha -->
             <div>

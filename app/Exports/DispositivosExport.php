@@ -84,7 +84,11 @@ class DispositivosExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
             };
         }
 
-        return $query->with(['dadoDeBajaPor'])->latest('id');
+        if ($this->request->filled('garantia')) {
+            $query->conFiltroGarantia((string) $this->request->input('garantia'));
+        }
+
+        return $query->with(['dadoDeBajaPor', 'documentoGarantia'])->latest('id');
     }
 
     public function headings(): array
@@ -101,6 +105,9 @@ class DispositivosExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
             'Ubicación',
             'Estado Físico',
             'Disponibilidad',
+            'Garantía',
+            'Vencimiento Garantía',
+            'Proveedor / Factura',
             'Fecha de Registro',
             'Condición / Estatus',
             'Motivo de Baja',
@@ -114,6 +121,13 @@ class DispositivosExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
     public function map($dispositivo): array
     {
         $notasTecnicas = $dispositivo->especificaciones['notas_tecnicas'] ?? null;
+        $docGarantia = $dispositivo->documentoGarantia;
+        $estadoGarantia = match ($dispositivo->estado_garantia) {
+            'vigente' => 'Vigente',
+            'por_vencer' => 'Por vencer',
+            'vencida' => 'Vencida',
+            default => 'No aplica',
+        };
 
         return [
             $dispositivo->etiqueta ?? 'S/E',
@@ -127,6 +141,9 @@ class DispositivosExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
             $dispositivo->ubicacion,
             $dispositivo->estado,
             $dispositivo->disponibilidad_corta,
+            $estadoGarantia,
+            $dispositivo->garantia_fecha_vencimiento_efectiva?->format('d/m/Y') ?? 'No aplica',
+            $docGarantia ? "{$docGarantia->proveedor} ({$docGarantia->codigo_factura})" : 'No aplica',
             $dispositivo->fecha_registro?->format('d/m/Y') ?? 'N/A',
             $dispositivo->trashed()
                 ? 'Dado de baja ('.$dispositivo->deleted_at?->format('d/m/Y').')'

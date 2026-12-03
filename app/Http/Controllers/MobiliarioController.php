@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Exports\MobiliarioExport;
 use App\Models\CatalogoSistema;
+use App\Models\DocumentoGarantia;
 use App\Models\MantenimientoMobiliario;
 use App\Models\Mobiliario;
+use App\Support\GarantiaBienService;
 use App\Support\SmartBack;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -71,12 +73,16 @@ class MobiliarioController extends Controller
             };
         }
 
-        $hayFiltrosFormulario = collect($request->only(['nombre', 'tipo', 'ubicacion', 'estado', 'disponibilidad', 'incluir_bajas']))
+        if ($request->filled('garantia')) {
+            $query->conFiltroGarantia((string) $request->input('garantia'));
+        }
+
+        $hayFiltrosFormulario = collect($request->only(['nombre', 'tipo', 'ubicacion', 'estado', 'disponibilidad', 'garantia', 'incluir_bajas']))
             ->filter(fn ($valor): bool => filled($valor) && $valor !== '0')
             ->isNotEmpty();
         $hayFiltros = $hayFiltrosFormulario || $request->boolean('en_taller');
 
-        $mobiliarios = $query->with('mantenimientoActivo')->latest('id')->paginate(15)->withQueryString();
+        $mobiliarios = $query->with(['mantenimientoActivo', 'documentoGarantia'])->latest('id')->paginate(15)->withQueryString();
         $inactivosCount = Mobiliario::onlyTrashed()->count();
         $enTallerCount = Mobiliario::where('estado', 'En reparación / En revisión')->count();
 
@@ -108,11 +114,12 @@ class MobiliarioController extends Controller
 
         $tipos = Mobiliario::tiposDisponibles();
         $especificacionesPorTipo = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_MOBILIARIO);
+        $documentosGarantia = DocumentoGarantia::listadoParaSelector();
         $duplicarDe = $request->filled('duplicar')
             ? Mobiliario::withTrashed()->find((int) $request->query('duplicar'))
             : null;
 
-        return view('mobiliario.create', compact('tipos', 'especificacionesPorTipo', 'duplicarDe'));
+        return view('mobiliario.create', compact('tipos', 'especificacionesPorTipo', 'documentosGarantia', 'duplicarDe'));
     }
 
     // Guardar nuevo mobiliario
@@ -137,12 +144,13 @@ class MobiliarioController extends Controller
             'estado' => ['required', Rule::in(Mobiliario::ESTADOS_MANUALES)],
             'fecha_registro' => ['required', 'date'],
             'es_area_comun' => ['nullable', 'boolean'],
-        ], [
+        ] + GarantiaBienService::reglasValidacion($request), [
             'tipo.required' => 'Debe seleccionar o indicar un tipo de mobiliario.',
-        ]);
+        ] + GarantiaBienService::mensajesValidacion());
 
         $validated['tipo'] = $tipoNormalizado;
         $validated['especificaciones'] = $this->procesarEspecificaciones($request, $tipoNormalizado);
+        $validated['creado_por_user_id'] = Auth::id();
 
         CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_TIPO_MOBILIARIO, $validated['tipo']);
 
@@ -159,10 +167,20 @@ class MobiliarioController extends Controller
             );
         }
 
-        unset($validated['es_area_comun']);
+        unset(
+            $validated['es_area_comun'],
+            $validated['tiene_garantia'],
+            $validated['garantia_modo'],
+            $validated['alcance_edicion_garantia'],
+            $validated['garantia_proveedor'],
+            $validated['garantia_codigo_factura'],
+            $validated['garantia_fecha_vencimiento'],
+            $validated['garantia_pdf']
+        );
 
-        $mobiliario = DB::transaction(function () use ($validated, $esDefectuoso): Mobiliario {
-            $mobiliario = Mobiliario::create($validated);
+        $mobiliario = DB::transaction(function () use ($request, $validated, $esDefectuoso): Mobiliario {
+            $garantiaAttrs = GarantiaBienService::procesarParaCreacion($request, Auth::id());
+            $mobiliario = Mobiliario::create(array_merge($validated, $garantiaAttrs));
             $anio = Carbon::parse($validated['fecha_registro'])->format('Y');
             $mobiliario->etiqueta = 'INV-MOB-'.$anio.'-'.str_pad((string) $mobiliario->id, 4, '0', STR_PAD_LEFT);
             $mobiliario->save();
@@ -198,11 +216,13 @@ class MobiliarioController extends Controller
     {
         Gate::authorize('admin');
 
+        $mobiliario->load(['documentoGarantia']);
         $mobiliario->loadCount(['asignacionesActivas', 'asignacionDetallesActivos']);
         $tipos = Mobiliario::tiposDisponibles();
         $especificacionesPorTipo = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_MOBILIARIO);
+        $documentosGarantia = DocumentoGarantia::listadoParaSelector();
 
-        return view('mobiliario.edit', compact('mobiliario', 'tipos', 'especificacionesPorTipo'));
+        return view('mobiliario.edit', compact('mobiliario', 'tipos', 'especificacionesPorTipo', 'documentosGarantia'));
     }
 
     // Actualizar registro
@@ -218,7 +238,7 @@ class MobiliarioController extends Controller
             'fecha_registro' => ['required', 'date'],
             'es_area_comun' => ['nullable', 'boolean'],
             'especificaciones' => ['nullable', 'array'],
-        ]);
+        ] + GarantiaBienService::reglasValidacion($request, $mobiliario), GarantiaBienService::mensajesValidacion());
 
         $validated['tipo'] = $mobiliario->tipo;
         $specsProcesadas = $this->procesarEspecificaciones($request, $mobiliario->tipo);
@@ -276,9 +296,22 @@ class MobiliarioController extends Controller
                 );
             }
 
-            unset($validated['es_area_comun']);
+            unset(
+                $validated['es_area_comun'],
+                $validated['tiene_garantia'],
+                $validated['garantia_modo'],
+                $validated['alcance_edicion_garantia'],
+                $validated['garantia_proveedor'],
+                $validated['garantia_codigo_factura'],
+                $validated['garantia_fecha_vencimiento'],
+                $validated['garantia_pdf']
+            );
+
+            $resGarantia = GarantiaBienService::procesarParaActualizacion($request, $mobiliarioBloqueado, Auth::id());
+            $validated = array_merge($validated, $resGarantia['atributos']);
 
             $mobiliarioBloqueado->update($validated);
+            $resGarantia['doc_anterior_revisar']?->limpiarSiHuerfano();
 
             if (! $tieneAsignacionActiva && ! $tieneMantenimientoActivo && $validated['estado'] === Mobiliario::ESTADO_DEFECTUOSO) {
                 $mobiliarioBloqueado->update([
@@ -469,7 +502,15 @@ class MobiliarioController extends Controller
     // Hoja de Vida / Historial del bien
     public function historial(Request $request, Mobiliario $mobiliario): View
     {
-        $mobiliario->load(['dadoDeBajaPor', 'reactivadoPor']);
+        $mobiliario->load([
+            'dadoDeBajaPor',
+            'reactivadoPor',
+            'creadoPor',
+            'documentoGarantia.creadoPor',
+            'documentoGarantia.actualizadoPor',
+            'garantiaRegistradaPor',
+            'garantiaActualizadaPor',
+        ]);
         $mobiliario->loadCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles']);
 
         $query = \App\Models\Asignacion::query()

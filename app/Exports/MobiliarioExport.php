@@ -75,7 +75,11 @@ class MobiliarioExport implements FromQuery, ShouldAutoSize, WithHeadings, WithM
             };
         }
 
-        return $query->with(['dadoDeBajaPor'])->latest('id');
+        if ($this->request->filled('garantia')) {
+            $query->conFiltroGarantia((string) $this->request->input('garantia'));
+        }
+
+        return $query->with(['dadoDeBajaPor', 'documentoGarantia'])->latest('id');
     }
 
     public function headings(): array
@@ -87,6 +91,9 @@ class MobiliarioExport implements FromQuery, ShouldAutoSize, WithHeadings, WithM
             'Ubicación',
             'Estado Físico',
             'Disponibilidad',
+            'Garantía',
+            'Vencimiento Garantía',
+            'Proveedor / Factura',
             'Fecha de Registro',
             'Condición / Estatus',
             'Motivo de Baja',
@@ -99,6 +106,14 @@ class MobiliarioExport implements FromQuery, ShouldAutoSize, WithHeadings, WithM
      */
     public function map($mobiliario): array
     {
+        $docGarantia = $mobiliario->documentoGarantia;
+        $estadoGarantia = match ($mobiliario->estado_garantia) {
+            'vigente' => 'Vigente',
+            'por_vencer' => 'Por vencer',
+            'vencida' => 'Vencida',
+            default => 'No aplica',
+        };
+
         return [
             $mobiliario->etiqueta ?? 'S/E',
             $mobiliario->nombre,
@@ -106,6 +121,9 @@ class MobiliarioExport implements FromQuery, ShouldAutoSize, WithHeadings, WithM
             $mobiliario->ubicacion,
             $mobiliario->estado,
             $mobiliario->disponibilidad_corta,
+            $estadoGarantia,
+            $mobiliario->garantia_fecha_vencimiento_efectiva?->format('d/m/Y') ?? 'No aplica',
+            $docGarantia ? "{$docGarantia->proveedor} ({$docGarantia->codigo_factura})" : 'No aplica',
             $mobiliario->fecha_registro?->format('d/m/Y') ?? 'N/A',
             $mobiliario->trashed()
                 ? 'Dado de baja ('.$mobiliario->deleted_at?->format('d/m/Y').')'

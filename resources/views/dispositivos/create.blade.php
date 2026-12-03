@@ -23,7 +23,7 @@
             </div>
         @endif
 
-        <form action="{{ route('dispositivos.store') }}" method="POST"
+        <form action="{{ route('dispositivos.store') }}" method="POST" enctype="multipart/form-data"
             x-data="{
                 tipoSeleccionado: @js(! empty($duplicarDe) ? $duplicarDe->tipo : old('tipo', '')),
                 tiposOpcionales: @js($tiposSerieOpcional ?? \App\Models\Dispositivo::TIPOS_SERIE_OPCIONAL),
@@ -721,6 +721,9 @@
                         class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
                 </div>
             </div>
+
+            <!-- Garantía y Factura -->
+            <x-garantia-form-section :documentos-garantia="$documentosGarantia ?? []" />
 
             <!-- Fecha de Registro -->
             <div>

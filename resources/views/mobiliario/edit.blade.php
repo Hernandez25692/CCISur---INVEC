@@ -15,7 +15,7 @@
             <p class="mt-1 text-sm text-gray-500">Actualiza la información o estado del bien seleccionado</p>
         </div>
 
-        <form action="{{ route('mobiliario.update', $mobiliario->id) }}" method="POST"
+        <form action="{{ route('mobiliario.update', $mobiliario->id) }}" method="POST" enctype="multipart/form-data"
             class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-5">
             @csrf
             @method('PUT')
@@ -204,6 +204,9 @@
                     </div>
                 </div>
             @endif
+
+            <!-- Garantía y Factura -->
+            <x-garantia-form-section :documentos-garantia="$documentosGarantia ?? []" :bien="$mobiliario" />
 
             <!-- Fecha de Registro -->
             <div>

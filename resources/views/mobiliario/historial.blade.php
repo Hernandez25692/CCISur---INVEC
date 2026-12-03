@@ -255,6 +255,9 @@
             </div>
         @endif
 
+        <!-- Garantía y Trazabilidad de Registro -->
+        <x-garantia-historial-card :bien="$mobiliario" />
+
         <!-- Pestañas de Navegación del Historial -->
         <div class="border-b border-gray-200">
             <nav class="-mb-px flex space-x-6 overflow-x-auto" aria-label="Pestañas de la hoja de vida">

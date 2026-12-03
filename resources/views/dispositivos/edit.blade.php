@@ -15,7 +15,7 @@
             <p class="mt-1 text-sm text-gray-500">Actualiza la información técnica o el estado físico del equipo seleccionado</p>
         </div>
 
-        <form action="{{ route('dispositivos.update', $dispositivo->id) }}" method="POST"
+        <form action="{{ route('dispositivos.update', $dispositivo->id) }}" method="POST" enctype="multipart/form-data"
             x-data="{
                 tipoSeleccionado: @js(old('tipo', $dispositivo->tipo)),
                 tiposOpcionales: @js($tiposSerieOpcional ?? \App\Models\Dispositivo::TIPOS_SERIE_OPCIONAL),
@@ -710,6 +710,9 @@
                         class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-gold focus:ring-brand-gold">
                 </div>
             </div>
+
+            <!-- Garantía y Factura -->
+            <x-garantia-form-section :documentos-garantia="$documentosGarantia ?? []" :bien="$dispositivo" />
 
             <!-- Fecha de Registro -->
             <div>

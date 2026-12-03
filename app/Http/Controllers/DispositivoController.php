@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Exports\DispositivosExport;
 use App\Models\CatalogoSistema;
 use App\Models\Dispositivo;
+use App\Models\DocumentoGarantia;
 use App\Models\HistorialCambioHardware;
 use App\Models\MantenimientoDispositivo;
+use App\Support\GarantiaBienService;
 use App\Support\SmartBack;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
@@ -83,13 +85,17 @@ class DispositivoController extends Controller
             };
         }
 
-        $hayFiltrosFormulario = collect($request->only(['nombre', 'tipo', 'marca', 'ubicacion', 'estado', 'disponibilidad', 'incluir_bajas']))
+        if ($request->filled('garantia')) {
+            $query->conFiltroGarantia((string) $request->input('garantia'));
+        }
+
+        $hayFiltrosFormulario = collect($request->only(['nombre', 'tipo', 'marca', 'ubicacion', 'estado', 'disponibilidad', 'garantia', 'incluir_bajas']))
             ->filter(fn ($valor): bool => filled($valor) && $valor !== '0')
             ->isNotEmpty();
 
         $hayFiltros = $hayFiltrosFormulario || $request->boolean('en_taller');
 
-        $dispositivos = $query->with('mantenimientoActivo')->latest('id')->paginate(15)->withQueryString();
+        $dispositivos = $query->with(['mantenimientoActivo', 'documentoGarantia'])->latest('id')->paginate(15)->withQueryString();
         $inactivosCount = Dispositivo::onlyTrashed()->count();
         $enTallerCount = Dispositivo::where('estado', 'En reparación / En revisión')->count();
 
@@ -125,11 +131,12 @@ class DispositivoController extends Controller
         $marcasPorTipo = Dispositivo::MARCAS_POR_TIPO;
         $especificacionesPorTipo = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO);
         $tiposSerieOpcional = CatalogoSistema::tiposSerieOpcional();
+        $documentosGarantia = DocumentoGarantia::listadoParaSelector();
         $duplicarDe = $request->filled('duplicar')
             ? Dispositivo::withTrashed()->find((int) $request->query('duplicar'))
             : null;
 
-        return view('dispositivos.create', compact('tipos', 'marcas', 'marcasPorTipo', 'especificacionesPorTipo', 'tiposSerieOpcional', 'duplicarDe'));
+        return view('dispositivos.create', compact('tipos', 'marcas', 'marcasPorTipo', 'especificacionesPorTipo', 'tiposSerieOpcional', 'documentosGarantia', 'duplicarDe'));
     }
 
     // Guardar nuevo dispositivo
@@ -183,15 +190,16 @@ class DispositivoController extends Controller
             'especificaciones.conectividad_impresion' => ['nullable', 'string', 'max:100'],
             'especificaciones.capacidad_ups' => ['nullable', 'string', 'max:50'],
             'especificaciones.notas_tecnicas' => ['nullable', 'string', 'max:500'],
-        ], [
+        ] + GarantiaBienService::reglasValidacion($request), [
             'n_serie.required' => 'El número de serie es obligatorio para este tipo de equipo.',
             'n_serie.unique' => 'El número de serie ingresado ya está registrado en el inventario (verifique si se encuentra en el archivo de bajas para reactivarlo).',
             'tipo.required' => 'Debe seleccionar un tipo de dispositivo.',
-        ]);
+        ] + GarantiaBienService::mensajesValidacion());
 
         $validated['tipo'] = $tipoNormalizado;
         $validated['marca'] = Dispositivo::normalizarMarca($validated['marca']);
         $validated['especificaciones'] = $this->procesarEspecificaciones($request);
+        $validated['creado_por_user_id'] = Auth::id();
 
         CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO, $validated['tipo']);
         CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_MARCA, $validated['marca']);
@@ -209,10 +217,20 @@ class DispositivoController extends Controller
             );
         }
 
-        unset($validated['es_area_comun']);
+        unset(
+            $validated['es_area_comun'],
+            $validated['tiene_garantia'],
+            $validated['garantia_modo'],
+            $validated['alcance_edicion_garantia'],
+            $validated['garantia_proveedor'],
+            $validated['garantia_codigo_factura'],
+            $validated['garantia_fecha_vencimiento'],
+            $validated['garantia_pdf']
+        );
 
-        $dispositivo = DB::transaction(function () use ($validated, $esDefectuoso): Dispositivo {
-            $dispositivo = Dispositivo::create($validated);
+        $dispositivo = DB::transaction(function () use ($request, $validated, $esDefectuoso): Dispositivo {
+            $garantiaAttrs = GarantiaBienService::procesarParaCreacion($request, Auth::id());
+            $dispositivo = Dispositivo::create(array_merge($validated, $garantiaAttrs));
             $anio = Carbon::parse($validated['fecha_registro'])->format('Y');
             $dispositivo->etiqueta = 'INV-DIS-'.$anio.'-'.str_pad((string) $dispositivo->id, 4, '0', STR_PAD_LEFT);
             $dispositivo->save();
@@ -248,13 +266,15 @@ class DispositivoController extends Controller
     {
         Gate::authorize('admin');
 
+        $dispositivo->load(['documentoGarantia']);
         $dispositivo->loadCount(['asignacionesActivas', 'asignacionDetallesActivos']);
         $marcas = Dispositivo::marcasDisponibles();
         $marcasPorTipo = Dispositivo::MARCAS_POR_TIPO;
         $especificacionesPorTipo = CatalogoSistema::especificacionesPorTipo(CatalogoSistema::GRUPO_TIPO_DISPOSITIVO);
         $tiposSerieOpcional = CatalogoSistema::tiposSerieOpcional();
+        $documentosGarantia = DocumentoGarantia::listadoParaSelector();
 
-        return view('dispositivos.edit', compact('dispositivo', 'marcas', 'marcasPorTipo', 'especificacionesPorTipo', 'tiposSerieOpcional'));
+        return view('dispositivos.edit', compact('dispositivo', 'marcas', 'marcasPorTipo', 'especificacionesPorTipo', 'tiposSerieOpcional', 'documentosGarantia'));
     }
 
     // Actualizar registro
@@ -301,11 +321,11 @@ class DispositivoController extends Controller
             'especificaciones.conectividad_impresion' => ['nullable', 'string', 'max:100'],
             'especificaciones.capacidad_ups' => ['nullable', 'string', 'max:50'],
             'especificaciones.notas_tecnicas' => ['nullable', 'string', 'max:500'],
-        ], [
+        ] + GarantiaBienService::reglasValidacion($request, $dispositivo), [
             'n_serie.required' => 'El número de serie es obligatorio para este tipo de equipo.',
             'n_serie.unique' => 'El número de serie ingresado ya pertenece a otro dispositivo registrado (o archivado en bajas).',
             'tipo.required' => 'Debe seleccionar un tipo de dispositivo.',
-        ]);
+        ] + GarantiaBienService::mensajesValidacion());
 
         $validated['marca'] = Dispositivo::normalizarMarca($validated['marca']);
         $nuevasSpecs = $this->procesarEspecificaciones($request);
@@ -358,7 +378,19 @@ class DispositivoController extends Controller
                 );
             }
 
-            unset($validated['es_area_comun']);
+            unset(
+                $validated['es_area_comun'],
+                $validated['tiene_garantia'],
+                $validated['garantia_modo'],
+                $validated['alcance_edicion_garantia'],
+                $validated['garantia_proveedor'],
+                $validated['garantia_codigo_factura'],
+                $validated['garantia_fecha_vencimiento'],
+                $validated['garantia_pdf']
+            );
+
+            $resGarantia = GarantiaBienService::procesarParaActualizacion($request, $dispositivoBloqueado, Auth::id());
+            $validated = array_merge($validated, $resGarantia['atributos']);
 
             $specsAnteriores = $dispositivoBloqueado->especificaciones;
             $cambiosDetectados = HistorialCambioHardware::detectarCambios($specsAnteriores ?? [], $nuevasSpecs ?? []);
@@ -379,6 +411,7 @@ class DispositivoController extends Controller
             }
 
             $dispositivoBloqueado->update($validated);
+            $resGarantia['doc_anterior_revisar']?->limpiarSiHuerfano();
 
             if (! $tieneAsignacionActiva && ! $tieneMantenimientoActivo && $validated['estado'] === Dispositivo::ESTADO_DEFECTUOSO) {
                 $dispositivoBloqueado->update([
@@ -578,7 +611,15 @@ class DispositivoController extends Controller
     // Hoja de Vida / Historial del bien
     public function historial(Request $request, Dispositivo $dispositivo): View
     {
-        $dispositivo->load(['dadoDeBajaPor', 'reactivadoPor']);
+        $dispositivo->load([
+            'dadoDeBajaPor',
+            'reactivadoPor',
+            'creadoPor',
+            'documentoGarantia.creadoPor',
+            'documentoGarantia.actualizadoPor',
+            'garantiaRegistradaPor',
+            'garantiaActualizadaPor',
+        ]);
         $dispositivo->loadCount(['asignacionesActivas', 'asignaciones', 'asignacionDetallesActivos', 'asignacionDetalles']);
 
         $query = \App\Models\Asignacion::query()

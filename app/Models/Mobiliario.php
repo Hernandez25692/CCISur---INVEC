@@ -121,11 +121,21 @@ class Mobiliario extends Model
         'motivo_baja',
         'baja_por_user_id',
         'reactivado_por_user_id',
+        'creado_por_user_id',
+        'documento_garantia_id',
+        'garantia_fecha_vencimiento',
+        'garantia_registrada_por_user_id',
+        'garantia_registrada_at',
+        'garantia_actualizada_por_user_id',
+        'garantia_actualizada_at',
     ];
 
     protected $casts = [
         'fecha_registro' => 'date',
         'especificaciones' => 'array',
+        'garantia_fecha_vencimiento' => 'date',
+        'garantia_registrada_at' => 'datetime',
+        'garantia_actualizada_at' => 'datetime',
     ];
 
     public function getEspecificacionesTextoAttribute(): ?string

@@ -4,6 +4,7 @@ namespace App\Models\Concerns;
 
 use App\Models\Asignacion;
 use App\Models\AsignacionDetalle;
+use App\Models\DocumentoGarantia;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -159,6 +160,145 @@ trait TieneEstadoInventario
     public function reactivadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reactivado_por_user_id');
+    }
+
+    public function creadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'creado_por_user_id');
+    }
+
+    public function documentoGarantia(): BelongsTo
+    {
+        return $this->belongsTo(DocumentoGarantia::class, 'documento_garantia_id');
+    }
+
+    public function garantiaRegistradaPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'garantia_registrada_por_user_id');
+    }
+
+    public function garantiaActualizadaPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'garantia_actualizada_por_user_id');
+    }
+
+    public function tieneGarantia(): bool
+    {
+        return $this->documento_garantia_id !== null;
+    }
+
+    public function getGarantiaFechaVencimientoEfectivaAttribute(): ?\Illuminate\Support\Carbon
+    {
+        if (! $this->documento_garantia_id) {
+            return null;
+        }
+
+        if ($this->garantia_fecha_vencimiento !== null) {
+            return $this->garantia_fecha_vencimiento->copy();
+        }
+
+        $doc = $this->relationLoaded('documentoGarantia')
+            ? $this->documentoGarantia
+            : $this->documentoGarantia()->first();
+
+        return $doc?->fecha_vencimiento?->copy();
+    }
+
+    public function getDiasRestantesGarantiaAttribute(): ?int
+    {
+        $fecha = $this->garantia_fecha_vencimiento_efectiva;
+        if (! $fecha) {
+            return null;
+        }
+
+        return (int) now()->startOfDay()->diffInDays($fecha->copy()->startOfDay(), false);
+    }
+
+    public function getEstadoGarantiaAttribute(): ?string
+    {
+        $dias = $this->dias_restantes_garantia;
+        if ($dias === null) {
+            return null;
+        }
+
+        if ($dias < 0) {
+            return 'vencida';
+        }
+
+        if ($dias <= DocumentoGarantia::DIAS_POR_VENCER) {
+            return 'por_vencer';
+        }
+
+        return 'vigente';
+    }
+
+    public function getEtiquetaEstadoGarantiaAttribute(): ?string
+    {
+        $dias = $this->dias_restantes_garantia;
+        if ($dias === null) {
+            return null;
+        }
+
+        if ($dias < 0) {
+            return 'Vencida';
+        }
+
+        if ($dias === 0) {
+            return 'Vence hoy';
+        }
+
+        if ($dias <= DocumentoGarantia::DIAS_POR_VENCER) {
+            return "Por vencer ({$dias} ".($dias === 1 ? 'día' : 'días').')';
+        }
+
+        return 'Vigente';
+    }
+
+    public function tieneGarantiaVigente(): bool
+    {
+        $dias = $this->dias_restantes_garantia;
+
+        return $dias !== null && $dias >= 0;
+    }
+
+    /**
+     * Filtra bienes por estado de garantía ('vigente', 'por_vencer', 'vencida', 'sin_garantia').
+     */
+    public function scopeConFiltroGarantia(Builder $query, string $filtro): Builder
+    {
+        $hoy = now()->toDateString();
+        $limitePorVencer = now()->addDays(DocumentoGarantia::DIAS_POR_VENCER)->toDateString();
+
+        return match ($filtro) {
+            'sin_garantia' => $query->whereNull('documento_garantia_id'),
+            'vigente' => $query->whereNotNull('documento_garantia_id')
+                ->where(function (Builder $q) use ($limitePorVencer): void {
+                    $q->whereDate('garantia_fecha_vencimiento', '>', $limitePorVencer)
+                        ->orWhere(function (Builder $sub) use ($limitePorVencer): void {
+                            $sub->whereNull('garantia_fecha_vencimiento')
+                                ->whereHas('documentoGarantia', fn (Builder $dq) => $dq->whereDate('fecha_vencimiento', '>', $limitePorVencer));
+                        });
+                }),
+            'por_vencer' => $query->whereNotNull('documento_garantia_id')
+                ->where(function (Builder $q) use ($hoy, $limitePorVencer): void {
+                    $q->where(function (Builder $sub) use ($hoy, $limitePorVencer): void {
+                        $sub->whereDate('garantia_fecha_vencimiento', '>=', $hoy)
+                            ->whereDate('garantia_fecha_vencimiento', '<=', $limitePorVencer);
+                    })->orWhere(function (Builder $sub) use ($hoy, $limitePorVencer): void {
+                        $sub->whereNull('garantia_fecha_vencimiento')
+                            ->whereHas('documentoGarantia', fn (Builder $dq) => $dq->whereDate('fecha_vencimiento', '>=', $hoy)->whereDate('fecha_vencimiento', '<=', $limitePorVencer));
+                    });
+                }),
+            'vencida' => $query->whereNotNull('documento_garantia_id')
+                ->where(function (Builder $q) use ($hoy): void {
+                    $q->whereDate('garantia_fecha_vencimiento', '<', $hoy)
+                        ->orWhere(function (Builder $sub) use ($hoy): void {
+                            $sub->whereNull('garantia_fecha_vencimiento')
+                                ->whereHas('documentoGarantia', fn (Builder $dq) => $dq->whereDate('fecha_vencimiento', '<', $hoy));
+                        });
+                }),
+            default => $query,
+        };
     }
 
     public function estaAsignado(): bool
