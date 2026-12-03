@@ -264,7 +264,11 @@ class DocumentoGarantia extends Model
                 ->where(function ($q) use ($hoy): void {
                     $q->whereDate('fecha_vencimiento', '>=', $hoy)
                         ->orWhereHas('dispositivos', fn ($dq) => $dq->withTrashed()->whereDate('garantia_fecha_vencimiento', '>=', $hoy))
-                        ->orWhereHas('mobiliarios', fn ($mq) => $mq->withTrashed()->whereDate('garantia_fecha_vencimiento', '>=', $hoy));
+                        ->orWhereHas('mobiliarios', fn ($mq) => $mq->withTrashed()->whereDate('garantia_fecha_vencimiento', '>=', $hoy))
+                        ->orWhere(function ($sinBienes): void {
+                            $sinBienes->whereDoesntHave('dispositivos', fn ($dq) => $dq->withTrashed())
+                                ->whereDoesntHave('mobiliarios', fn ($mq) => $mq->withTrashed());
+                        });
                 })
                 ->with([
                     'dispositivos' => fn ($q) => $q->withTrashed()->select(['id', 'documento_garantia_id', 'garantia_fecha_vencimiento', 'etiqueta', 'nombre']),
@@ -294,14 +298,16 @@ class DocumentoGarantia extends Model
                     ];
                 }
 
+                $sinFechaBase = $doc->fecha_vencimiento === null;
+
                 return [
                     'id' => (int) $doc->id,
                     'proveedor' => (string) $doc->proveedor,
                     'codigo_factura' => (string) $doc->codigo_factura,
                     'fecha_vencimiento' => $doc->fecha_vencimiento?->format('Y-m-d') ?? '',
-                    'fecha_vencimiento_texto' => $doc->fecha_vencimiento?->format('d/m/Y') ?? '',
-                    'estado' => $doc->estado_garantia,
-                    'etiqueta_estado' => $doc->etiqueta_estado,
+                    'fecha_vencimiento_texto' => $doc->fecha_vencimiento?->format('d/m/Y') ?? 'Según cada bien',
+                    'estado' => $sinFechaBase ? 'disponible' : $doc->estado_garantia,
+                    'etiqueta_estado' => $sinFechaBase ? 'Disponible' : $doc->etiqueta_estado,
                     'nombre_pdf' => (string) $doc->nombre_original_pdf,
                     'url_pdf' => route('garantias.pdf', $doc->id),
                     'total_bienes' => count($bienes),

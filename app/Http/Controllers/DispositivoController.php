@@ -411,7 +411,6 @@ class DispositivoController extends Controller
             }
 
             $dispositivoBloqueado->update($validated);
-            $resGarantia['doc_anterior_revisar']?->limpiarSiHuerfano();
 
             if (! $tieneAsignacionActiva && ! $tieneMantenimientoActivo && $validated['estado'] === Dispositivo::ESTADO_DEFECTUOSO) {
                 $dispositivoBloqueado->update([

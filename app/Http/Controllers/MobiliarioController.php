@@ -311,7 +311,6 @@ class MobiliarioController extends Controller
             $validated = array_merge($validated, $resGarantia['atributos']);
 
             $mobiliarioBloqueado->update($validated);
-            $resGarantia['doc_anterior_revisar']?->limpiarSiHuerfano();
 
             if (! $tieneAsignacionActiva && ! $tieneMantenimientoActivo && $validated['estado'] === Mobiliario::ESTADO_DEFECTUOSO) {
                 $mobiliarioBloqueado->update([

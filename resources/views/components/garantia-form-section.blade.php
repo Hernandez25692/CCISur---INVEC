@@ -516,8 +516,10 @@
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold"
                                 :class="doc.estado === 'vigente'
                                     ? 'bg-emerald-50 text-emerald-700'
-                                    : (doc.estado === 'por_vencer' ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-500')"
-                                x-text="doc.estado === 'vigente' ? 'Vigente' : (doc.estado === 'por_vencer' ? 'Por vencer' : 'Vencida')"></span>
+                                    : (doc.estado === 'por_vencer'
+                                        ? 'bg-amber-50 text-amber-800'
+                                        : (doc.estado === 'disponible' ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-500'))"
+                                x-text="doc.estado === 'vigente' ? 'Vigente' : (doc.estado === 'por_vencer' ? 'Por vencer' : (doc.estado === 'disponible' ? 'Disponible' : 'Vencida'))"></span>
                             <span x-show="docSeleccionadoId === doc.id" class="text-blue-700 text-xs font-bold">✓</span>
                         </div>
                     </button>

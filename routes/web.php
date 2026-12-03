@@ -9,6 +9,7 @@ use App\Http\Controllers\DevolucionController;
 use App\Http\Controllers\DispositivoController;
 use App\Http\Controllers\EmpleadoController;
 use App\Http\Controllers\EtiquetaController;
+use App\Http\Controllers\FacturaController;
 use App\Http\Controllers\GarantiaDocumentoController;
 use App\Http\Controllers\MantenimientoDispositivoController;
 use App\Http\Controllers\MantenimientoMobiliarioController;
@@ -58,6 +59,12 @@ Route::middleware(['auth'])->group(function () {
 
     // Visualización privada de facturas / comprobantes PDF de garantía
     Route::get('/garantias/{documento}/pdf', [GarantiaDocumentoController::class, 'verPdf'])->name('garantias.pdf');
+
+    // Módulo de Facturas y Garantías (consulta para todos los autenticados; gestión para Admin/Superadmin)
+    Route::get('/facturas', [FacturaController::class, 'index'])->name('facturas.index');
+    Route::post('/facturas', [FacturaController::class, 'store'])->name('facturas.store');
+    Route::put('/facturas/{documento}', [FacturaController::class, 'update'])->name('facturas.update');
+    Route::delete('/facturas/{documento}', [FacturaController::class, 'destroy'])->name('facturas.destroy');
 
     // Gestión de usuarios y catálogos del sistema (exclusivo para el Superadministrador)
     Route::middleware(['can:superadmin'])->group(function () {

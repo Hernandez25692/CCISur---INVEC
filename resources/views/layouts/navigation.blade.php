@@ -10,6 +10,7 @@
         $inventarioLinks = [
             ['mobiliario.index', 'mobiliario.*', 'fa-couch', 'Mobiliario'],
             ['dispositivos.index', 'dispositivos.*', 'fa-laptop', 'Dispositivos'],
+            ['facturas.index', 'facturas.*', 'fa-file-invoice', 'Facturas'],
         ];
 
         if (Auth::user()?->esAdministrador()) {
