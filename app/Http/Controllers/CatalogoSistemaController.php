@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Asignacion;
 use App\Models\CatalogoSistema;
 use App\Models\Dispositivo;
+use App\Models\DocumentoGarantia;
 use App\Models\Mobiliario;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -224,6 +225,7 @@ class CatalogoSistemaController extends Controller
             CatalogoSistema::GRUPO_TIPO_MOBILIARIO => Mobiliario::normalizarTipo($limpio),
             CatalogoSistema::GRUPO_MARCA => Dispositivo::normalizarMarca($limpio),
             CatalogoSistema::GRUPO_ESPACIO_COMUN => Asignacion::normalizarAreaComun($limpio),
+            CatalogoSistema::GRUPO_PROVEEDOR => DocumentoGarantia::normalizarProveedor($limpio),
             default => $limpio,
         };
     }

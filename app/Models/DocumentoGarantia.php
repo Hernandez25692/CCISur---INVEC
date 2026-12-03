@@ -158,31 +158,37 @@ class DocumentoGarantia extends Model
     }
 
     /**
-     * Lista de proveedores distintos ya registrados en documentos_garantia (ordenados alfabéticamente).
+     * Lista de proveedores activos (Catálogo del Sistema + históricos no desactivados en documentos_garantia),
+     * ordenados alfabéticamente y deduplicados por clave normalizada.
      *
      * @return array<int, string>
      */
     public static function proveedoresDisponibles(): array
     {
         try {
-            if (! Schema::hasTable('documentos_garantia')) {
-                return [];
+            $activosCatalogo = CatalogoSistema::activosPorGrupo(CatalogoSistema::GRUPO_PROVEEDOR) ?? [];
+            $inactivosCatalogo = CatalogoSistema::clavesInactivasPorGrupo(CatalogoSistema::GRUPO_PROVEEDOR);
+
+            $enBd = [];
+            if (Schema::hasTable('documentos_garantia')) {
+                $enBd = self::query()
+                    ->whereNotNull('proveedor')
+                    ->where('proveedor', '!=', '')
+                    ->distinct()
+                    ->pluck('proveedor')
+                    ->all();
             }
 
-            $enBd = self::query()
-                ->whereNotNull('proveedor')
-                ->where('proveedor', '!=', '')
-                ->distinct()
-                ->pluck('proveedor')
-                ->all();
-
             $mapa = [];
-            foreach ($enBd as $p) {
-                $limpio = trim((string) preg_replace('/\s+/', ' ', (string) $p));
+            foreach (array_merge($activosCatalogo, $enBd) as $p) {
+                $limpio = CatalogoSistema::normalizarNombre((string) $p);
                 if ($limpio === '') {
                     continue;
                 }
-                $clave = \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($limpio));
+                $clave = CatalogoSistema::normalizarClave($limpio);
+                if (isset($inactivosCatalogo[$clave])) {
+                    continue;
+                }
                 if (! isset($mapa[$clave])) {
                     $mapa[$clave] = $limpio;
                 }
@@ -202,14 +208,14 @@ class DocumentoGarantia extends Model
      */
     public static function normalizarProveedor(?string $valor): string
     {
-        $limpio = trim((string) preg_replace('/\s+/', ' ', (string) $valor));
+        $limpio = CatalogoSistema::normalizarNombre((string) $valor);
         if ($limpio === '') {
             return '';
         }
 
-        $clave = \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($limpio));
+        $clave = CatalogoSistema::normalizarClave($limpio);
         foreach (self::proveedoresDisponibles() as $existente) {
-            if (\Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($existente)) === $clave) {
+            if (CatalogoSistema::normalizarClave($existente) === $clave) {
                 return $existente;
             }
         }

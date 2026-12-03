@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\CatalogoSistema;
 use App\Models\DocumentoGarantia;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -136,6 +137,7 @@ class GarantiaBienService
             ];
         }
 
+        $proveedor = DocumentoGarantia::normalizarProveedor((string) $request->input('garantia_proveedor'));
         $codigo = DocumentoGarantia::normalizarCodigoFactura((string) $request->input('garantia_codigo_factura'));
         self::asegurarCodigoUnico($codigo, null);
 
@@ -143,7 +145,7 @@ class GarantiaBienService
         $ruta = self::guardarPdfEnDisco($archivo);
 
         $doc = DocumentoGarantia::create([
-            'proveedor' => DocumentoGarantia::normalizarProveedor((string) $request->input('garantia_proveedor')),
+            'proveedor' => $proveedor,
             'codigo_factura' => $codigo,
             'fecha_vencimiento' => $fechaVenc,
             'ruta_pdf' => $ruta,
@@ -151,6 +153,8 @@ class GarantiaBienService
             'creado_por_user_id' => $userId,
             'actualizado_por_user_id' => $userId,
         ]);
+
+        CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_PROVEEDOR, $proveedor);
 
         return [
             'documento_garantia_id' => $doc->id,
@@ -250,6 +254,8 @@ class GarantiaBienService
                 'actualizado_por_user_id' => $userId,
             ]);
 
+            CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_PROVEEDOR, $proveedor);
+
             return [
                 'atributos' => [
                     'documento_garantia_id' => $doc->id,
@@ -316,6 +322,8 @@ class GarantiaBienService
                 'actualizado_por_user_id' => $userId,
             ]);
 
+            CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_PROVEEDOR, $proveedor);
+
             return [
                 'atributos' => [
                     'documento_garantia_id' => $docIndividual->id,
@@ -345,6 +353,8 @@ class GarantiaBienService
         }
         $docActual->actualizado_por_user_id = $userId;
         $docActual->save();
+
+        CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_PROVEEDOR, $proveedor);
 
         // Limpiar el PDF reemplazado del disco únicamente después del commit (evita pérdida ante rollback)
         if ($archivoNuevo instanceof UploadedFile && $rutaAnterior && $rutaAnterior !== $docActual->ruta_pdf) {

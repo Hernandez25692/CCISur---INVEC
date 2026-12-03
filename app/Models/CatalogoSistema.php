@@ -20,6 +20,8 @@ class CatalogoSistema extends Model
 
     public const GRUPO_ESPACIO_COMUN = 'espacio_comun';
 
+    public const GRUPO_PROVEEDOR = 'proveedor';
+
     public const GRUPOS = [
         self::GRUPO_TIPO_DISPOSITIVO => [
             'titulo' => 'Tipos de Dispositivo',
@@ -80,6 +82,18 @@ class CatalogoSistema extends Model
             'soporta_especificaciones' => false,
             'soporta_serie_opcional' => false,
             'placeholder' => 'Ej. Pasillo Segundo Nivel, Sala de Capacitación...',
+        ],
+        self::GRUPO_PROVEEDOR => [
+            'titulo' => 'Proveedores',
+            'singular' => 'Proveedor',
+            'descripcion' => 'Tiendas y proveedores disponibles al registrar facturas y garantías de bienes.',
+            'icono' => 'fa-store',
+            'color_bg' => 'bg-indigo-50',
+            'color_text' => 'text-indigo-700',
+            'color_border' => 'border-indigo-200',
+            'soporta_especificaciones' => false,
+            'soporta_serie_opcional' => false,
+            'placeholder' => 'Ej. Jetstereo, Sycom, Acosa, Office Depot...',
         ],
     ];
 
@@ -371,6 +385,7 @@ class CatalogoSistema extends Model
             self::GRUPO_MARCA => Dispositivo::withTrashed()->where('marca', $this->nombre)->count(),
             self::GRUPO_GERENCIA => Empleado::withTrashed()->where('gerencia', $this->nombre)->count(),
             self::GRUPO_ESPACIO_COMUN => Asignacion::withTrashed()->where('es_area_comun', true)->where('area', $this->nombre)->count(),
+            self::GRUPO_PROVEEDOR => DocumentoGarantia::where('proveedor', $this->nombre)->count(),
             default => 0,
         };
     }
