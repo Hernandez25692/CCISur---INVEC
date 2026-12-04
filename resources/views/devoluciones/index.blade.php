@@ -330,6 +330,9 @@
 
                                 $tipoFiltro = request('tipo');
                                 $esDevMultiple = $dev->detalles->count() > 1;
+                                $tipoEfectivo = $dev->detalles->isNotEmpty()
+                                    ? $dev->detalles->first()->tipo
+                                    : ($asig?->tipo);
                                 $detallesFiltrados = ($esDevMultiple && in_array($tipoFiltro, ['dispositivo', 'mobiliario']))
                                     ? $dev->detalles->where('tipo', $tipoFiltro)
                                     : $dev->detalles;
@@ -388,12 +391,12 @@
                                             <i class="fas fa-boxes-stacked text-[9px]" aria-hidden="true"></i>
                                             Múltiple ({{ $conteoBienes }})
                                         </span>
-                                    @elseif ($asig && $asig->tipo === 'dispositivo')
+                                    @elseif ($tipoEfectivo === 'dispositivo')
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20" title="Dispositivo">
                                             <i class="fas fa-laptop text-[9px]" aria-hidden="true"></i>
                                             Dispositivo
                                         </span>
-                                    @elseif ($asig && $asig->tipo === 'mobiliario')
+                                    @elseif ($tipoEfectivo === 'mobiliario')
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20" title="Mobiliario">
                                             <i class="fas fa-chair text-[9px]" aria-hidden="true"></i>
                                             Mobiliario
@@ -562,6 +565,9 @@
 
                         $tipoFiltro = request('tipo');
                         $esDevMultiple = $dev->detalles->count() > 1;
+                        $tipoEfectivo = $dev->detalles->isNotEmpty()
+                            ? $dev->detalles->first()->tipo
+                            : ($asig?->tipo);
                         $detallesFiltrados = ($esDevMultiple && in_array($tipoFiltro, ['dispositivo', 'mobiliario']))
                             ? $dev->detalles->where('tipo', $tipoFiltro)
                             : $dev->detalles;
@@ -614,11 +620,11 @@
                                         <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-gray-100 text-brand-navy border border-gray-200 shrink-0">
                                             {{ $item->etiqueta ?? 'Sin Placa' }}
                                         </span>
-                                        @if ($asig && $asig->tipo === 'dispositivo')
+                                        @if ($tipoEfectivo === 'dispositivo')
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20 shrink-0">
                                                 <i class="fas fa-laptop text-[9px]" aria-hidden="true"></i> Dispositivo
                                             </span>
-                                        @elseif ($asig && $asig->tipo === 'mobiliario')
+                                        @elseif ($tipoEfectivo === 'mobiliario')
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 shrink-0">
                                                 <i class="fas fa-chair text-[9px]" aria-hidden="true"></i> Mobiliario
                                             </span>

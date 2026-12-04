@@ -152,8 +152,12 @@ class DevolucionController extends Controller
         }
 
         if ($tipo && in_array($tipo, [Asignacion::TIPO_DISPOSITIVO, Asignacion::TIPO_MOBILIARIO], true)) {
-            $query->whereHas('asignacion', function ($sub) use ($tipo): void {
-                $sub->where('tipo', $tipo);
+            $query->where(function (Builder $q) use ($tipo): void {
+                $q->whereHas('detalles', function (Builder $det) use ($tipo): void {
+                    $det->where('tipo', $tipo);
+                })->orWhereHas('asignacion', function (Builder $sub) use ($tipo): void {
+                    $sub->where('tipo', $tipo);
+                });
             });
         }
 
@@ -162,7 +166,9 @@ class DevolucionController extends Controller
                 $sub->where(function ($sub2) use ($sede): void {
                     $sub2->whereHas('empleado', fn ($emp) => $emp->where('ubicacion', $sede))
                         ->orWhereHas('mobiliario', fn ($mob) => $mob->where('ubicacion', $sede))
-                        ->orWhereHas('dispositivo', fn ($disp) => $disp->where('ubicacion', $sede));
+                        ->orWhereHas('dispositivo', fn ($disp) => $disp->where('ubicacion', $sede))
+                        ->orWhereHas('detalles.mobiliario', fn ($mob) => $mob->where('ubicacion', $sede))
+                        ->orWhereHas('detalles.dispositivo', fn ($disp) => $disp->where('ubicacion', $sede));
                 });
             });
         }
@@ -452,9 +458,12 @@ class DevolucionController extends Controller
 
             $primerBien = $bienesEnCustodia->first();
             $identidadRaw = $a->empleado?->identidad ? preg_replace('/[\s\-]+/', '', $a->empleado->identidad) : '';
+            $anioActa = $a->fecha_entrega ? Carbon::parse($a->fecha_entrega)->format('Y') : ($a->created_at?->format('Y') ?? now()->format('Y'));
+            $actaCodigo = sprintf('ASIG-%s-%04d', $anioActa, (int) $a->id);
 
             return [
                 'id' => $a->id,
+                'acta_codigo' => $actaCodigo,
                 'tipo' => $a->tipo,
                 'tipo_label' => $a->esMultiple() ? 'Múltiple' : ucfirst($a->tipo),
                 'destinatario' => $a->destinatario_texto,

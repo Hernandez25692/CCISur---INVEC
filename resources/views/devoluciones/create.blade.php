@@ -129,6 +129,7 @@
                                         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                             <span class="text-xs font-bold text-gray-900 truncate" x-text="item.destinatario"></span>
                                             <span x-show="item.colaborador_codigo" class="text-[10px] font-mono font-bold bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded" x-text="item.colaborador_codigo"></span>
+                                            <span x-show="item.acta_codigo" class="text-[10px] font-mono font-semibold bg-brand-navy-50 text-brand-navy px-1.5 py-0.5 rounded border border-brand-navy/10" x-text="item.acta_codigo"></span>
                                             <span class="text-[10px] px-2 py-0.5 rounded-full font-medium shrink-0"
                                                   :class="item.es_area_comun ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-600'"
                                                   x-text="item.es_area_comun ? 'Área Común' : 'Colaborador'"></span>
@@ -139,6 +140,21 @@
                                             <span class="text-gray-400">&bull;</span>
                                             <span class="truncate" x-text="item.area"></span>
                                         </div>
+                                        <template x-if="item.bienes && item.bienes.length > 1">
+                                            <div class="mt-1.5 flex flex-wrap items-center gap-1">
+                                                <template x-for="b in bienesResumenBusqueda(item)" :key="b.detalle_id">
+                                                    <span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border"
+                                                          :class="coincideBienConBusqueda(b) ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold' : 'bg-gray-50 text-gray-600 border-gray-200'">
+                                                        <i :class="b.tipo === 'dispositivo' ? 'fas fa-laptop text-[9px]' : 'fas fa-chair text-[9px]'" aria-hidden="true"></i>
+                                                        <span class="font-mono" x-text="b.etiqueta"></span>
+                                                        <span class="truncate max-w-[140px]" x-text="b.nombre"></span>
+                                                    </span>
+                                                </template>
+                                                <span x-show="item.bienes.length > bienesResumenBusqueda(item).length"
+                                                      class="text-[10px] text-gray-400 font-medium px-1"
+                                                      x-text="'+' + (item.bienes.length - bienesResumenBusqueda(item).length) + ' más'"></span>
+                                            </div>
+                                        </template>
                                     </div>
                                 </div>
                                 <div class="text-right shrink-0 ml-2 sm:ml-4">
@@ -419,12 +435,34 @@
                     return this.asignacionSeleccionada.bienes.filter(b => b.seleccionado);
                 },
 
+                coincideBienConBusqueda(b) {
+                    const q = this.busqueda.trim().toLowerCase();
+                    if (!q || !b) return false;
+                    return (b.etiqueta && b.etiqueta.toLowerCase().includes(q))
+                        || (b.nombre && b.nombre.toLowerCase().includes(q))
+                        || (b.n_serie && b.n_serie.toLowerCase().includes(q))
+                        || (b.marca && b.marca.toLowerCase().includes(q))
+                        || (b.modelo && b.modelo.toLowerCase().includes(q))
+                        || (b.tipo_categoria && b.tipo_categoria.toLowerCase().includes(q))
+                        || (b.tipo && b.tipo.toLowerCase().includes(q));
+                },
+
+                bienesResumenBusqueda(item) {
+                    if (!item || !item.bienes) return [];
+                    const coincidentes = item.bienes.filter(b => this.coincideBienConBusqueda(b));
+                    if (coincidentes.length > 0) {
+                        return coincidentes.slice(0, 4);
+                    }
+                    return item.bienes.slice(0, 3);
+                },
+
                 get asignacionesFiltradas() {
                     const q = this.busqueda.trim().toLowerCase();
                     const qLimpia = q.replace(/[\s\-]+/g, '');
                     if (!q) return [];
                     return this.asignaciones.filter(a => {
                         const coincideNombre = a.destinatario && a.destinatario.toLowerCase().includes(q);
+                        const coincideActa = a.acta_codigo && a.acta_codigo.toLowerCase().includes(q);
                         const coincideEtiqueta = a.bien_etiqueta && a.bien_etiqueta.toLowerCase().includes(q);
                         const coincideBien = a.bien_nombre && a.bien_nombre.toLowerCase().includes(q);
                         const coincideArea = a.area && a.area.toLowerCase().includes(q);
@@ -432,8 +470,9 @@
                         const coincideCodigo = a.colaborador_codigo && a.colaborador_codigo.toLowerCase().includes(q);
                         const coincideIdentidad = a.colaborador_identidad && a.colaborador_identidad.includes(q);
                         const coincideIdentidadRaw = qLimpia.length >= 3 && a.colaborador_identidad_raw && a.colaborador_identidad_raw.includes(qLimpia);
+                        const coincideAlgunBien = Array.isArray(a.bienes) && a.bienes.some(b => this.coincideBienConBusqueda(b));
 
-                        return coincideNombre || coincideEtiqueta || coincideBien || coincideArea || coincideSerie || coincideCodigo || coincideIdentidad || coincideIdentidadRaw;
+                        return coincideNombre || coincideActa || coincideEtiqueta || coincideBien || coincideArea || coincideSerie || coincideCodigo || coincideIdentidad || coincideIdentidadRaw || coincideAlgunBien;
                     }).slice(0, 15);
                 },
 

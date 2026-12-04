@@ -167,8 +167,12 @@ class DevolucionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
 
         $tipo = $this->request->input('tipo');
         if ($tipo && in_array($tipo, [Asignacion::TIPO_DISPOSITIVO, Asignacion::TIPO_MOBILIARIO], true)) {
-            $query->whereHas('asignacion', function (Builder $sub) use ($tipo): void {
-                $sub->where('tipo', $tipo);
+            $query->where(function (Builder $q) use ($tipo): void {
+                $q->whereHas('detalles', function (Builder $det) use ($tipo): void {
+                    $det->where('tipo', $tipo);
+                })->orWhereHas('asignacion', function (Builder $sub) use ($tipo): void {
+                    $sub->where('tipo', $tipo);
+                });
             });
         }
 
@@ -178,7 +182,9 @@ class DevolucionesExport implements FromQuery, ShouldAutoSize, WithHeadings, Wit
                 $sub->where(function (Builder $sub2) use ($sede): void {
                     $sub2->whereHas('empleado', fn (Builder $emp) => $emp->where('ubicacion', $sede))
                         ->orWhereHas('mobiliario', fn (Builder $mob) => $mob->where('ubicacion', $sede))
-                        ->orWhereHas('dispositivo', fn (Builder $disp) => $disp->where('ubicacion', $sede));
+                        ->orWhereHas('dispositivo', fn (Builder $disp) => $disp->where('ubicacion', $sede))
+                        ->orWhereHas('detalles.mobiliario', fn (Builder $mob) => $mob->where('ubicacion', $sede))
+                        ->orWhereHas('detalles.dispositivo', fn (Builder $disp) => $disp->where('ubicacion', $sede));
                 });
             });
         }
