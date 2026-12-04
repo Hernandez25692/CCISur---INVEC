@@ -51,6 +51,9 @@
     <!-- Recordatorio flotante de bienes dados de baja con plazo de reactivación por vencer -->
     <x-alerta-reactivacion-flotante />
 
+    <!-- Notificación flotante de actas de asignación generadas al crear/duplicar bienes -->
+    <x-alerta-actas-creadas-flotante />
+
     <!-- Alertas accesibles de respaldo -->
     @if (session('success'))
         <div id="flash-success" role="status"

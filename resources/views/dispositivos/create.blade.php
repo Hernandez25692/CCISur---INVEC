@@ -725,6 +725,11 @@
             <!-- Garantía y Factura -->
             <x-garantia-form-section :documentos-garantia="$documentosGarantia ?? []" />
 
+            <!-- Asignación Inmediata (solo visible si el estado es Nuevo o Usado) -->
+            <x-asignacion-inmediata-section
+                :empleados="$empleadosAsignacion ?? []"
+                :espacios-comunes="$espaciosComunes ?? []" />
+
             <!-- Fecha de Registro -->
             <div>
                 <label for="fecha_registro" class="block text-sm font-medium text-brand-navy">Fecha de Registro</label>

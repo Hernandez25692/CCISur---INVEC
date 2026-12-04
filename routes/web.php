@@ -61,6 +61,27 @@ Route::middleware(['auth'])->group(function () {
     // Visualización privada de facturas / comprobantes PDF de garantía
     Route::get('/garantias/{documento}/pdf', [GarantiaDocumentoController::class, 'verPdf'])->name('garantias.pdf');
 
+    // Cerrar / limpiar notificación flotante de actas de asignación recién creadas
+    Route::post('/notificaciones/actas-recientes/cerrar', function (Request $request) {
+        $id = $request->integer('id');
+        if ($id > 0) {
+            $actuales = session()->get(\App\Services\AsignacionInmediataService::SESSION_KEY_ACTAS_RECIENTES, []);
+            $restantes = array_values(array_filter(
+                is_array($actuales) ? $actuales : [],
+                fn ($item): bool => is_array($item) && ((int) ($item['id'] ?? 0)) !== $id
+            ));
+            if (empty($restantes)) {
+                session()->forget(\App\Services\AsignacionInmediataService::SESSION_KEY_ACTAS_RECIENTES);
+            } else {
+                session()->put(\App\Services\AsignacionInmediataService::SESSION_KEY_ACTAS_RECIENTES, $restantes);
+            }
+        } else {
+            session()->forget(\App\Services\AsignacionInmediataService::SESSION_KEY_ACTAS_RECIENTES);
+        }
+
+        return response()->json(['ok' => true]);
+    })->name('notificaciones.actas-recientes.cerrar');
+
     // Módulo de Facturas y Garantías (consulta para todos los autenticados; gestión para Admin/Superadmin)
     Route::get('/facturas', [FacturaController::class, 'index'])->name('facturas.index');
     Route::post('/facturas', [FacturaController::class, 'store'])->name('facturas.store');

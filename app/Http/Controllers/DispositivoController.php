@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Exports\DispositivosExport;
+use App\Models\Asignacion;
 use App\Models\CatalogoSistema;
 use App\Models\Dispositivo;
 use App\Models\DocumentoGarantia;
 use App\Models\HistorialCambioHardware;
 use App\Models\MantenimientoDispositivo;
+use App\Services\AsignacionInmediataService;
 use App\Support\GarantiaBienService;
 use App\Support\SmartBack;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -135,8 +137,12 @@ class DispositivoController extends Controller
         $duplicarDe = $request->filled('duplicar')
             ? Dispositivo::withTrashed()->find((int) $request->query('duplicar'))
             : null;
+        $datosAsignacion = AsignacionInmediataService::datosParaFormulario();
 
-        return view('dispositivos.create', compact('tipos', 'marcas', 'marcasPorTipo', 'especificacionesPorTipo', 'tiposSerieOpcional', 'documentosGarantia', 'duplicarDe'));
+        return view('dispositivos.create', array_merge(
+            compact('tipos', 'marcas', 'marcasPorTipo', 'especificacionesPorTipo', 'tiposSerieOpcional', 'documentosGarantia', 'duplicarDe'),
+            $datosAsignacion
+        ));
     }
 
     // Guardar nuevo dispositivo
@@ -190,11 +196,17 @@ class DispositivoController extends Controller
             'especificaciones.conectividad_impresion' => ['nullable', 'string', 'max:100'],
             'especificaciones.capacidad_ups' => ['nullable', 'string', 'max:50'],
             'especificaciones.notas_tecnicas' => ['nullable', 'string', 'max:500'],
-        ] + GarantiaBienService::reglasValidacion($request), [
+        ] + GarantiaBienService::reglasValidacion($request) + AsignacionInmediataService::reglasValidacion($request), [
             'n_serie.required' => 'El número de serie es obligatorio para este tipo de equipo.',
             'n_serie.unique' => 'El número de serie ingresado ya está registrado en el inventario (verifique si se encuentra en el archivo de bajas para reactivarlo).',
             'tipo.required' => 'Debe seleccionar un tipo de dispositivo.',
-        ] + GarantiaBienService::mensajesValidacion());
+        ] + GarantiaBienService::mensajesValidacion() + AsignacionInmediataService::mensajesValidacion());
+
+        $asignacionPayload = AsignacionInmediataService::resolverYValidarPayload(
+            $request,
+            (string) $validated['estado'],
+            (string) $validated['ubicacion']
+        );
 
         $validated['tipo'] = $tipoNormalizado;
         $validated['marca'] = Dispositivo::normalizarMarca($validated['marca']);
@@ -205,6 +217,10 @@ class DispositivoController extends Controller
         CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_MARCA, $validated['marca']);
 
         $esDefectuoso = $validated['estado'] === Dispositivo::ESTADO_DEFECTUOSO;
+        $esAreaComunFlag = $asignacionPayload !== null
+            ? $asignacionPayload['es_area_comun']
+            : $request->boolean('es_area_comun');
+
         if ($esDefectuoso) {
             $validated['motivo_baja'] = 'Ingresado al inventario en estado Dañado / Defectuoso';
             $validated['baja_por_user_id'] = Auth::id();
@@ -212,7 +228,7 @@ class DispositivoController extends Controller
         } else {
             $validated['disponibilidad'] = Dispositivo::calcularDisponibilidad(
                 $validated['estado'],
-                $request->boolean('es_area_comun'),
+                $esAreaComunFlag,
                 false
             );
         }
@@ -227,8 +243,10 @@ class DispositivoController extends Controller
             $validated['garantia_fecha_vencimiento'],
             $validated['garantia_pdf']
         );
+        $validated = AsignacionInmediataService::limpiarCamposDeBien($validated);
 
-        $dispositivo = DB::transaction(function () use ($request, $validated, $esDefectuoso): Dispositivo {
+        $asignacionCreada = null;
+        $dispositivo = DB::transaction(function () use ($request, $validated, $esDefectuoso, $asignacionPayload, &$asignacionCreada): Dispositivo {
             $garantiaAttrs = GarantiaBienService::procesarParaCreacion($request, Auth::id());
             $dispositivo = Dispositivo::create(array_merge($validated, $garantiaAttrs));
             $anio = Carbon::parse($validated['fecha_registro'])->format('Y');
@@ -237,16 +255,34 @@ class DispositivoController extends Controller
 
             if ($esDefectuoso) {
                 $dispositivo->delete();
+            } elseif ($asignacionPayload !== null) {
+                $asignacionCreada = AsignacionInmediataService::crearParaBien(
+                    $dispositivo,
+                    Asignacion::TIPO_DISPOSITIVO,
+                    $asignacionPayload,
+                    (string) Auth::user()->name
+                );
             }
 
             return $dispositivo;
         });
 
+        if ($asignacionCreada !== null) {
+            AsignacionInmediataService::registrarEnNotificacionSesion(
+                $asignacionCreada,
+                $dispositivo,
+                Asignacion::TIPO_DISPOSITIVO,
+                $asignacionPayload['empleado'] ?? null
+            );
+        }
+
         if ($request->input('accion_guardar') === 'guardar_y_duplicar') {
             $flashTipo = $esDefectuoso ? 'warning' : 'success';
             $flashMensaje = $esDefectuoso
                 ? "Dispositivo {$dispositivo->etiqueta} registrado y trasladado al Archivo de Bajas. Podés registrar la siguiente copia."
-                : "Dispositivo {$dispositivo->etiqueta} registrado correctamente. Podés registrar la siguiente copia.";
+                : ($asignacionCreada !== null
+                    ? "Dispositivo {$dispositivo->etiqueta} registrado y asignado correctamente. Podés registrar la siguiente copia."
+                    : "Dispositivo {$dispositivo->etiqueta} registrado correctamente. Podés registrar la siguiente copia.");
 
             return redirect()
                 ->route('dispositivos.create', ['duplicar' => $dispositivo->id])
@@ -258,7 +294,11 @@ class DispositivoController extends Controller
                 ->with('warning', "Dispositivo {$dispositivo->etiqueta} registrado y trasladado directamente al Archivo de Bajas por haber ingresado en estado Dañado / Defectuoso.");
         }
 
-        return redirect()->route('dispositivos.index')->with('success', "Dispositivo {$dispositivo->etiqueta} registrado correctamente.");
+        $mensajeFinal = $asignacionCreada !== null
+            ? "Dispositivo {$dispositivo->etiqueta} registrado y asignado correctamente."
+            : "Dispositivo {$dispositivo->etiqueta} registrado correctamente.";
+
+        return redirect()->route('dispositivos.index')->with('success', $mensajeFinal);
     }
 
     // Mostrar formulario de edición

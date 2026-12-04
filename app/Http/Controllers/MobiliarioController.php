@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Exports\MobiliarioExport;
+use App\Models\Asignacion;
 use App\Models\CatalogoSistema;
 use App\Models\DocumentoGarantia;
 use App\Models\MantenimientoMobiliario;
 use App\Models\Mobiliario;
+use App\Services\AsignacionInmediataService;
 use App\Support\GarantiaBienService;
 use App\Support\SmartBack;
 use Illuminate\Contracts\View\View;
@@ -118,8 +120,12 @@ class MobiliarioController extends Controller
         $duplicarDe = $request->filled('duplicar')
             ? Mobiliario::withTrashed()->find((int) $request->query('duplicar'))
             : null;
+        $datosAsignacion = AsignacionInmediataService::datosParaFormulario();
 
-        return view('mobiliario.create', compact('tipos', 'especificacionesPorTipo', 'documentosGarantia', 'duplicarDe'));
+        return view('mobiliario.create', array_merge(
+            compact('tipos', 'especificacionesPorTipo', 'documentosGarantia', 'duplicarDe'),
+            $datosAsignacion
+        ));
     }
 
     // Guardar nuevo mobiliario
@@ -144,9 +150,15 @@ class MobiliarioController extends Controller
             'estado' => ['required', Rule::in(Mobiliario::ESTADOS_MANUALES)],
             'fecha_registro' => ['required', 'date'],
             'es_area_comun' => ['nullable', 'boolean'],
-        ] + GarantiaBienService::reglasValidacion($request), [
+        ] + GarantiaBienService::reglasValidacion($request) + AsignacionInmediataService::reglasValidacion($request), [
             'tipo.required' => 'Debe seleccionar o indicar un tipo de mobiliario.',
-        ] + GarantiaBienService::mensajesValidacion());
+        ] + GarantiaBienService::mensajesValidacion() + AsignacionInmediataService::mensajesValidacion());
+
+        $asignacionPayload = AsignacionInmediataService::resolverYValidarPayload(
+            $request,
+            (string) $validated['estado'],
+            (string) $validated['ubicacion']
+        );
 
         $validated['tipo'] = $tipoNormalizado;
         $validated['especificaciones'] = $this->procesarEspecificaciones($request, $tipoNormalizado);
@@ -155,6 +167,10 @@ class MobiliarioController extends Controller
         CatalogoSistema::registrarSiNoExiste(CatalogoSistema::GRUPO_TIPO_MOBILIARIO, $validated['tipo']);
 
         $esDefectuoso = $validated['estado'] === Mobiliario::ESTADO_DEFECTUOSO;
+        $esAreaComunFlag = $asignacionPayload !== null
+            ? $asignacionPayload['es_area_comun']
+            : $request->boolean('es_area_comun');
+
         if ($esDefectuoso) {
             $validated['motivo_baja'] = 'Ingresado al inventario en estado Dañado / Defectuoso';
             $validated['baja_por_user_id'] = Auth::id();
@@ -162,7 +178,7 @@ class MobiliarioController extends Controller
         } else {
             $validated['disponibilidad'] = Mobiliario::calcularDisponibilidad(
                 $validated['estado'],
-                $request->boolean('es_area_comun'),
+                $esAreaComunFlag,
                 false
             );
         }
@@ -177,8 +193,10 @@ class MobiliarioController extends Controller
             $validated['garantia_fecha_vencimiento'],
             $validated['garantia_pdf']
         );
+        $validated = AsignacionInmediataService::limpiarCamposDeBien($validated);
 
-        $mobiliario = DB::transaction(function () use ($request, $validated, $esDefectuoso): Mobiliario {
+        $asignacionCreada = null;
+        $mobiliario = DB::transaction(function () use ($request, $validated, $esDefectuoso, $asignacionPayload, &$asignacionCreada): Mobiliario {
             $garantiaAttrs = GarantiaBienService::procesarParaCreacion($request, Auth::id());
             $mobiliario = Mobiliario::create(array_merge($validated, $garantiaAttrs));
             $anio = Carbon::parse($validated['fecha_registro'])->format('Y');
@@ -187,16 +205,34 @@ class MobiliarioController extends Controller
 
             if ($esDefectuoso) {
                 $mobiliario->delete();
+            } elseif ($asignacionPayload !== null) {
+                $asignacionCreada = AsignacionInmediataService::crearParaBien(
+                    $mobiliario,
+                    Asignacion::TIPO_MOBILIARIO,
+                    $asignacionPayload,
+                    (string) Auth::user()->name
+                );
             }
 
             return $mobiliario;
         });
 
+        if ($asignacionCreada !== null) {
+            AsignacionInmediataService::registrarEnNotificacionSesion(
+                $asignacionCreada,
+                $mobiliario,
+                Asignacion::TIPO_MOBILIARIO,
+                $asignacionPayload['empleado'] ?? null
+            );
+        }
+
         if ($request->input('accion_guardar') === 'guardar_y_duplicar') {
             $flashTipo = $esDefectuoso ? 'warning' : 'success';
             $flashMensaje = $esDefectuoso
                 ? "Mobiliario {$mobiliario->etiqueta} registrado y trasladado al Archivo de Bajas. Podés registrar la siguiente copia."
-                : "Mobiliario {$mobiliario->etiqueta} registrado correctamente. Podés registrar la siguiente copia.";
+                : ($asignacionCreada !== null
+                    ? "Mobiliario {$mobiliario->etiqueta} registrado y asignado correctamente. Podés registrar la siguiente copia."
+                    : "Mobiliario {$mobiliario->etiqueta} registrado correctamente. Podés registrar la siguiente copia.");
 
             return redirect()
                 ->route('mobiliario.create', ['duplicar' => $mobiliario->id])
@@ -208,7 +244,11 @@ class MobiliarioController extends Controller
                 ->with('warning', "Mobiliario {$mobiliario->etiqueta} registrado y trasladado directamente al Archivo de Bajas por haber ingresado en estado Dañado / Defectuoso.");
         }
 
-        return redirect()->route('mobiliario.index')->with('success', "Mobiliario {$mobiliario->etiqueta} registrado correctamente.");
+        $mensajeFinal = $asignacionCreada !== null
+            ? "Mobiliario {$mobiliario->etiqueta} registrado y asignado correctamente."
+            : "Mobiliario {$mobiliario->etiqueta} registrado correctamente.";
+
+        return redirect()->route('mobiliario.index')->with('success', $mensajeFinal);
     }
 
     // Mostrar formulario de edición
