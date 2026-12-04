@@ -19,85 +19,241 @@
                 <p class="mt-1 text-sm text-gray-500">Historial documental de actas de entrega y devolución por colaborador</p>
             </div>
 
-            @can('admin')
-                @if ($empleado->trashed())
-                    <form action="{{ route('empleados.reactivar', $empleado->id) }}" method="POST" class="inline"
-                        data-swal-confirm-reactivar
-                        data-swal-nombre="{{ $empleado->nombre_completo }}">
-                        @csrf
-                        <button type="submit"
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold shadow-sm hover:bg-emerald-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition">
-                            <i class="fas fa-user-check text-xs" aria-hidden="true"></i>
-                            Reactivar Colaborador
-                        </button>
-                    </form>
-                @else
-                    <a href="{{ route('empleados.edit', ['empleado' => $empleado->id, 'from' => 'expediente']) }}"
-                        class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-brand-navy text-xs font-semibold shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-gold transition">
-                        <i class="fas fa-user-edit text-xs text-brand-gold-600" aria-hidden="true"></i>
-                        Editar Colaborador
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                @if (($totalActivos ?? 0) > 0)
+                    <a href="{{ route('empleados.custodia.pdf', $empleado->id) }}" target="_blank" rel="noopener noreferrer"
+                        class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-brand-navy text-white text-xs font-semibold shadow-sm hover:bg-brand-navy-700 focus:outline-none focus:ring-2 focus:ring-brand-gold transition"
+                        title="Generar PDF en tiempo real con los bienes actualmente en custodia de este colaborador">
+                        <i class="fas fa-file-pdf text-xs text-brand-gold" aria-hidden="true"></i>
+                        Bienes en Custodia (PDF)
                     </a>
+                @else
+                    <span class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-gray-100 text-gray-400 border border-gray-200 text-xs font-semibold cursor-not-allowed select-none"
+                        title="Este colaborador no tiene bienes activos en custodia"
+                        aria-disabled="true">
+                        <i class="fas fa-file-pdf text-xs text-gray-400" aria-hidden="true"></i>
+                        Bienes en Custodia (PDF)
+                    </span>
                 @endif
-            @endcan
+
+                @can('admin')
+                    @if ($empleado->trashed())
+                        <form action="{{ route('empleados.reactivar', $empleado->id) }}" method="POST" class="inline"
+                            data-swal-confirm-reactivar
+                            data-swal-nombre="{{ $empleado->nombre_completo }}">
+                            @csrf
+                            <button type="submit"
+                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold shadow-sm hover:bg-emerald-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition">
+                                <i class="fas fa-user-check text-xs" aria-hidden="true"></i>
+                                Reactivar Colaborador
+                            </button>
+                        </form>
+                    @else
+                        <a href="{{ route('empleados.edit', ['empleado' => $empleado->id, 'from' => 'expediente']) }}"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-brand-navy text-xs font-semibold shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-gold transition">
+                            <i class="fas fa-user-edit text-xs text-brand-gold-600" aria-hidden="true"></i>
+                            Editar Colaborador
+                        </a>
+                    @endif
+                @endcan
+            </div>
         </div>
 
         <!-- Ficha resumen del Colaborador -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div class="flex items-start sm:items-center gap-4">
-                <div class="w-12 h-12 rounded-xl bg-brand-navy text-brand-gold flex items-center justify-center font-bold text-lg shrink-0">
-                    {{ strtoupper(substr($empleado->nombre_completo, 0, 1)) }}
-                </div>
-                <div class="space-y-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="px-2.5 py-0.5 bg-brand-navy-50 text-brand-navy text-xs font-mono font-semibold rounded-md">
-                            {{ $empleado->codigo }}
-                        </span>
-                        <h2 class="text-lg font-bold text-brand-navy">{{ $empleado->nombre_completo }}</h2>
-                        @if ($empleado->trashed())
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20">
-                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                Inactivo / Dado de baja ({{ $empleado->deleted_at?->format('d/m/Y') }})
-                            </span>
-                        @elseif ($empleado->reactivadoPor)
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-600/20" title="Reactivado anteriormente por {{ $empleado->reactivadoPor->name }}">
-                                <i class="fas fa-undo text-[10px] text-emerald-600" aria-hidden="true"></i>
-                                Reactivado por {{ $empleado->reactivadoPor->name }}
-                            </span>
-                        @endif
+        <div x-data="{ openActivos: false }" class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="flex items-start sm:items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-brand-navy text-brand-gold flex items-center justify-center font-bold text-lg shrink-0">
+                        {{ strtoupper(substr($empleado->nombre_completo, 0, 1)) }}
                     </div>
-                    <p class="text-xs text-gray-500">
-                        <span class="font-mono">DNI: {{ $empleado->identidad_formateada }}</span>
-                        <span> · {{ $empleado->gerencia }}</span>
-                        <span> · Sede {{ $empleado->ubicacion }}</span>
-                    </p>
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-2.5 py-0.5 bg-brand-navy-50 text-brand-navy text-xs font-mono font-semibold rounded-md">
+                                {{ $empleado->codigo }}
+                            </span>
+                            <h2 class="text-lg font-bold text-brand-navy">{{ $empleado->nombre_completo }}</h2>
+                            @if ($empleado->trashed())
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                    Inactivo / Dado de baja ({{ $empleado->deleted_at?->format('d/m/Y') }})
+                                </span>
+                            @elseif ($empleado->reactivadoPor)
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-600/20" title="Reactivado anteriormente por {{ $empleado->reactivadoPor->name }}">
+                                    <i class="fas fa-undo text-[10px] text-emerald-600" aria-hidden="true"></i>
+                                    Reactivado por {{ $empleado->reactivadoPor->name }}
+                                </span>
+                            @endif
+                        </div>
+                        <p class="text-xs text-gray-500">
+                            <span class="font-mono">DNI: {{ $empleado->identidad_formateada }}</span>
+                            <span> · {{ $empleado->gerencia }}</span>
+                            <span> · Sede {{ $empleado->ubicacion }}</span>
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
+                    @if (($totalActivos ?? 0) > 0)
+                        <button type="button"
+                            @click="openActivos = !openActivos"
+                            :aria-expanded="openActivos.toString()"
+                            class="px-3.5 py-2 rounded-lg bg-emerald-50/80 border border-emerald-200/80 hover:bg-emerald-100/80 hover:border-emerald-300 flex items-center gap-2.5 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-400/50"
+                            title="Clic para ver el listado de bienes actualmente en su poder">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                            <div class="text-xs">
+                                <span class="text-emerald-800 font-medium">Bienes en su poder:</span>
+                                <span class="font-bold text-emerald-900 ml-1">{{ $totalActivos }}</span>
+                            </div>
+                            <i class="fas fa-chevron-down text-[10px] text-emerald-700 transition-transform duration-200"
+                                :class="openActivos ? 'rotate-180' : ''" aria-hidden="true"></i>
+                        </button>
+                    @else
+                        <div class="px-3.5 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200/70 flex items-center gap-2.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                            <div class="text-xs">
+                                <span class="text-emerald-800 font-medium">Bienes en su poder:</span>
+                                <span class="font-bold text-emerald-900 ml-1">0</span>
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="px-3.5 py-2 rounded-lg bg-gray-50 border border-gray-200 flex items-center gap-2.5">
+                        <span class="w-2 h-2 rounded-full bg-gray-400" aria-hidden="true"></span>
+                        <div class="text-xs">
+                            <span class="text-gray-600 font-medium">Bienes devueltos:</span>
+                            <span class="font-bold text-brand-navy ml-1">{{ $totalDevueltos ?? 0 }}</span>
+                        </div>
+                    </div>
+
+                    <div class="px-3.5 py-2 rounded-lg bg-brand-navy-50/60 border border-brand-navy/15 flex items-center gap-2.5">
+                        <i class="fas fa-file-contract text-[11px] text-brand-navy/70" aria-hidden="true"></i>
+                        <div class="text-xs">
+                            <span class="text-brand-navy/80 font-medium">Actas:</span>
+                            <span class="font-bold text-brand-navy ml-1">{{ $empleado->asignaciones_count ?? 0 }}</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
-                <div class="px-3.5 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200/70 flex items-center gap-2.5">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-                    <div class="text-xs">
-                        <span class="text-emerald-800 font-medium">Bienes en su poder:</span>
-                        <span class="font-bold text-emerald-900 ml-1">{{ $totalActivos ?? 0 }}</span>
-                    </div>
-                </div>
+            @if (($totalActivos ?? 0) > 0)
+                <div x-show="openActivos" x-cloak x-transition
+                    class="border-t border-emerald-100 bg-emerald-50/20 px-5 py-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-brand-navy">
+                                Bienes actualmente en custodia vigente
+                            </h3>
+                            @if (count($dispositivosVigentes ?? []) > 0)
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-navy-50 text-brand-navy ring-1 ring-inset ring-brand-navy/15">
+                                    <i class="fas fa-laptop text-[10px]" aria-hidden="true"></i>
+                                    {{ count($dispositivosVigentes) }} {{ count($dispositivosVigentes) === 1 ? 'dispositivo' : 'dispositivos' }}
+                                </span>
+                            @endif
+                            @if (count($mobiliarioVigente ?? []) > 0)
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-gold-50 text-brand-gold-800 ring-1 ring-inset ring-brand-gold/30">
+                                    <i class="fas fa-chair text-[10px]" aria-hidden="true"></i>
+                                    {{ count($mobiliarioVigente) }} {{ count($mobiliarioVigente) === 1 ? 'mueble' : 'muebles' }}
+                                </span>
+                            @endif
+                        </div>
 
-                <div class="px-3.5 py-2 rounded-lg bg-gray-50 border border-gray-200 flex items-center gap-2.5">
-                    <span class="w-2 h-2 rounded-full bg-gray-400" aria-hidden="true"></span>
-                    <div class="text-xs">
-                        <span class="text-gray-600 font-medium">Bienes devueltos:</span>
-                        <span class="font-bold text-brand-navy ml-1">{{ $totalDevueltos ?? 0 }}</span>
+                        <div class="flex items-center gap-2">
+                            <a href="{{ route('empleados.custodia.pdf', $empleado->id) }}" target="_blank" rel="noopener noreferrer"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-gray-200 text-[11px] font-semibold text-red-700 hover:bg-red-50 hover:border-red-200 transition">
+                                <i class="fas fa-file-pdf text-[10px]" aria-hidden="true"></i>
+                                Imprimir PDF
+                            </a>
+                            <button type="button" @click="openActivos = false"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition">
+                                <i class="fas fa-times text-[10px]" aria-hidden="true"></i>
+                                Ocultar
+                            </button>
+                        </div>
                     </div>
-                </div>
 
-                <div class="px-3.5 py-2 rounded-lg bg-brand-navy-50/60 border border-brand-navy/15 flex items-center gap-2.5">
-                    <i class="fas fa-file-contract text-[11px] text-brand-navy/70" aria-hidden="true"></i>
-                    <div class="text-xs">
-                        <span class="text-brand-navy/80 font-medium">Actas:</span>
-                        <span class="font-bold text-brand-navy ml-1">{{ $empleado->asignaciones_count ?? 0 }}</span>
+                    <div class="overflow-x-auto bg-white rounded-lg border border-gray-200/80">
+                        <table class="min-w-full divide-y divide-gray-100 text-xs">
+                            <thead class="bg-gray-50 text-[11px] uppercase tracking-wider text-gray-500">
+                                <tr>
+                                    <th class="px-3 py-2 text-left font-semibold">Categoría</th>
+                                    <th class="px-3 py-2 text-left font-semibold">Etiqueta</th>
+                                    <th class="px-3 py-2 text-left font-semibold">Bien / Detalle</th>
+                                    <th class="px-3 py-2 text-left font-semibold">Serie / Área</th>
+                                    <th class="px-3 py-2 text-left font-semibold">Acta / Entrega</th>
+                                    <th class="px-3 py-2 text-right font-semibold">Hoja de Vida</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @foreach (($dispositivosVigentes ?? []) as $d)
+                                    <tr class="hover:bg-gray-50/70 transition-colors">
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-brand-navy-50 text-brand-navy">
+                                                <i class="fas fa-laptop text-[10px]" aria-hidden="true"></i>
+                                                Dispositivo
+                                            </span>
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap font-mono font-semibold text-brand-navy">
+                                            {{ $d['etiqueta'] }}
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            <div class="font-semibold text-gray-900">{{ $d['nombre'] }}</div>
+                                            <div class="text-[11px] text-gray-500">
+                                                {{ $d['tipo'] }}@if ($d['marca_modelo'] !== '') · {{ $d['marca_modelo'] }}@endif
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap font-mono text-[11px] text-gray-600">
+                                            {{ $d['n_serie'] }}
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            <div class="font-mono font-semibold text-gray-800">{{ $d['acta_codigo'] }}</div>
+                                            <div class="text-[11px] text-gray-500">{{ $d['fecha_entrega'] }}</div>
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap text-right">
+                                            <a href="{{ route('dispositivos.historial', ['dispositivo' => $d['id'], 'return_to' => request()->fullUrl()]) }}"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-brand-navy-50 text-brand-navy hover:bg-brand-navy hover:text-white text-[11px] font-semibold transition">
+                                                <i class="fas fa-external-link-alt text-[9px]" aria-hidden="true"></i>
+                                                Ver
+                                            </a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+
+                                @foreach (($mobiliarioVigente ?? []) as $m)
+                                    <tr class="hover:bg-gray-50/70 transition-colors">
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-brand-gold-50 text-brand-gold-800">
+                                                <i class="fas fa-chair text-[10px]" aria-hidden="true"></i>
+                                                Mobiliario
+                                            </span>
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap font-mono font-semibold text-brand-navy">
+                                            {{ $m['etiqueta'] }}
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            <div class="font-semibold text-gray-900">{{ $m['nombre'] }}</div>
+                                            <div class="text-[11px] text-gray-500">{{ $m['tipo'] }}</div>
+                                        </td>
+                                        <td class="px-3 py-2 text-[11px] text-gray-600">
+                                            {{ $m['area'] }}
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            <div class="font-mono font-semibold text-gray-800">{{ $m['acta_codigo'] }}</div>
+                                            <div class="text-[11px] text-gray-500">{{ $m['fecha_entrega'] }}</div>
+                                        </td>
+                                        <td class="px-3 py-2 whitespace-nowrap text-right">
+                                            <a href="{{ route('mobiliario.historial', ['mobiliario' => $m['id'], 'return_to' => request()->fullUrl()]) }}"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-brand-navy-50 text-brand-navy hover:bg-brand-navy hover:text-white text-[11px] font-semibold transition">
+                                                <i class="fas fa-external-link-alt text-[9px]" aria-hidden="true"></i>
+                                                Ver
+                                            </a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
                     </div>
                 </div>
-            </div>
+            @endif
         </div>
 
         @if ($empleado->trashed())

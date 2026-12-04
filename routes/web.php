@@ -149,6 +149,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/reportes/disponibles/exportar', fn () => redirect()->route('dispositivos.exportar', request()->query()))->name('reportes.disponibles.exportar');
 
     Route::get('/empleados/{empleado}/historial', [EmpleadoController::class, 'historial'])->withTrashed()->name('empleados.historial');
+    Route::get('/empleados/{empleado}/custodia-pdf', [EmpleadoController::class, 'custodiaPdf'])->withTrashed()->name('empleados.custodia.pdf');
     Route::get('/asignaciones/empleado/{empleado}', [EmpleadoController::class, 'historial'])->withTrashed()->name('asignaciones.historial');
 
     Route::get('/devoluciones/bajas/exportar', [DevolucionController::class, 'exportarBajas'])->name('devoluciones.bajas.exportar');

@@ -203,6 +203,22 @@
                                                 </a>
                                             @endif
 
+                                            @if ($totalBienesActivos > 0)
+                                                <a href="{{ route('empleados.custodia.pdf', $e->id) }}" target="_blank" rel="noopener noreferrer"
+                                                    class="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                                                    title="Constancia de bienes en custodia vigente (PDF)"
+                                                    aria-label="Constancia de custodia PDF de {{ $e->nombre_completo }}">
+                                                    <i class="fas fa-file-pdf text-xs" aria-hidden="true"></i>
+                                                </a>
+                                            @else
+                                                <span class="p-1.5 rounded-lg text-gray-300 cursor-not-allowed"
+                                                    title="Sin bienes activos en custodia"
+                                                    aria-disabled="true"
+                                                    aria-label="Sin bienes activos en custodia para {{ $e->nombre_completo }}">
+                                                    <i class="fas fa-file-pdf text-xs" aria-hidden="true"></i>
+                                                </span>
+                                            @endif
+
                                             @can('admin')
                                                 <a href="{{ route('empleados.edit', $e->id) }}"
                                                     class="p-1.5 rounded-lg text-brand-navy hover:bg-brand-navy-50 transition-colors"
@@ -278,6 +294,21 @@
                                         <i class="fas fa-history text-[11px]" aria-hidden="true"></i>
                                         Historial ({{ $e->asignaciones_count }})
                                     </a>
+                                @endif
+
+                                @if ($totalBienesActivos > 0)
+                                    <a href="{{ route('empleados.custodia.pdf', $e->id) }}" target="_blank" rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition">
+                                        <i class="fas fa-file-pdf text-[11px]" aria-hidden="true"></i>
+                                        Custodia PDF
+                                    </a>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-400 text-xs font-semibold cursor-not-allowed"
+                                        title="Sin bienes activos en custodia"
+                                        aria-disabled="true">
+                                        <i class="fas fa-file-pdf text-[11px]" aria-hidden="true"></i>
+                                        Custodia PDF
+                                    </span>
                                 @endif
 
                                 @can('admin')

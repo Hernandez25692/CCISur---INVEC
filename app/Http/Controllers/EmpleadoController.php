@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AsignacionDetalle;
 use App\Models\Empleado;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -11,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 class EmpleadoController extends Controller
 {
@@ -386,12 +389,140 @@ class EmpleadoController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        $bienesEnCustodia = $this->obtenerBienesEnCustodia($empleado);
+        $dispositivosVigentes = $bienesEnCustodia['dispositivos'];
+        $mobiliarioVigente = $bienesEnCustodia['mobiliario'];
+
         return view('asignaciones.historial', compact(
             'empleado',
             'asignaciones',
             'totalActivos',
             'totalDevueltos',
-            'hayFiltros'
+            'hayFiltros',
+            'dispositivosVigentes',
+            'mobiliarioVigente'
         ));
+    }
+
+    /**
+     * Genera en tiempo real el PDF oficial con los bienes actualmente vigentes en custodia del colaborador.
+     */
+    public function custodiaPdf(Empleado $empleado): Response|RedirectResponse
+    {
+        $bienesEnCustodia = $this->obtenerBienesEnCustodia($empleado);
+        $dispositivosVigentes = $bienesEnCustodia['dispositivos'];
+        $mobiliarioVigente = $bienesEnCustodia['mobiliario'];
+
+        if (empty($dispositivosVigentes) && empty($mobiliarioVigente)) {
+            return redirect()
+                ->back(302, [], route($empleado->trashed() ? 'empleados.bajas' : 'empleados.index'))
+                ->with('warning', "El colaborador {$empleado->nombre_completo} no tiene bienes activos en custodia actualmente.");
+        }
+
+        $pdf = Pdf::loadView('empleados.custodia_pdf', compact(
+            'empleado',
+            'dispositivosVigentes',
+            'mobiliarioVigente'
+        ))->setPaper('letter', 'portrait');
+
+        return $pdf->stream("Custodia_Vigente_{$empleado->codigo}.pdf");
+    }
+
+    /**
+     * Construye el listado vigente en tiempo real de dispositivos y mobiliario en custodia del colaborador.
+     *
+     * @return array{dispositivos: array<int, array<string, mixed>>, mobiliario: array<int, array<string, mixed>>}
+     */
+    private function obtenerBienesEnCustodia(Empleado $empleado): array
+    {
+        $asignacionesActivas = $empleado->asignacionesActivas()
+            ->with([
+                'dispositivo',
+                'mobiliario',
+                'detalles.dispositivo',
+                'detalles.mobiliario',
+            ])
+            ->orderBy('fecha_entrega')
+            ->orderBy('id')
+            ->get();
+
+        $dispositivosVigentes = [];
+        $mobiliarioVigente = [];
+
+        foreach ($asignacionesActivas as $asig) {
+            $anio = $asig->fecha_entrega?->format('Y') ?? $asig->created_at?->format('Y') ?? now()->format('Y');
+            $codigoActa = sprintf('ASIG-%s-%04d', $anio, (int) $asig->id);
+            $fechaEntrega = $asig->fecha_entrega?->format('d/m/Y') ?? 'N/A';
+            $area = (string) ($asig->area ?: $empleado->gerencia);
+
+            if ($asig->esMultiple()) {
+                foreach ($asig->detalles as $det) {
+                    if ($det->estado_custodia !== AsignacionDetalle::CUSTODIA_EN_CUSTODIA) {
+                        continue;
+                    }
+
+                    if ($det->tipo === 'dispositivo' && $det->dispositivo) {
+                        $d = $det->dispositivo;
+                        $dispositivosVigentes[] = [
+                            'id' => (int) $d->id,
+                            'etiqueta' => (string) ($d->etiqueta ?? 'S/E'),
+                            'nombre' => (string) $d->nombre,
+                            'tipo' => (string) $d->tipo,
+                            'marca_modelo' => trim(($d->marca ?? '').' '.($d->modelo ?? '')),
+                            'n_serie' => (string) ($d->n_serie ?: 'Sin serie'),
+                            'estado' => (string) ($d->estado_corto ?? $d->estado),
+                            'acta_codigo' => $codigoActa,
+                            'fecha_entrega' => $fechaEntrega,
+                            'area' => $area,
+                        ];
+                    } elseif ($det->tipo === 'mobiliario' && $det->mobiliario) {
+                        $m = $det->mobiliario;
+                        $mobiliarioVigente[] = [
+                            'id' => (int) $m->id,
+                            'etiqueta' => (string) ($m->etiqueta ?? 'S/E'),
+                            'nombre' => (string) $m->nombre,
+                            'tipo' => (string) $m->tipo,
+                            'estado' => (string) ($m->estado_corto ?? $m->estado),
+                            'acta_codigo' => $codigoActa,
+                            'fecha_entrega' => $fechaEntrega,
+                            'area' => $area,
+                        ];
+                    }
+                }
+            } else {
+                if ($asig->tipo === 'dispositivo' && $asig->dispositivo) {
+                    $d = $asig->dispositivo;
+                    $dispositivosVigentes[] = [
+                        'id' => (int) $d->id,
+                        'etiqueta' => (string) ($d->etiqueta ?? 'S/E'),
+                        'nombre' => (string) $d->nombre,
+                        'tipo' => (string) $d->tipo,
+                        'marca_modelo' => trim(($d->marca ?? '').' '.($d->modelo ?? '')),
+                        'n_serie' => (string) ($d->n_serie ?: 'Sin serie'),
+                        'estado' => (string) ($d->estado_corto ?? $d->estado),
+                        'acta_codigo' => $codigoActa,
+                        'fecha_entrega' => $fechaEntrega,
+                        'area' => $area,
+                    ];
+                } elseif ($asig->tipo === 'mobiliario' && $asig->mobiliario) {
+                    $m = $asig->mobiliario;
+                    $mobiliarioVigente[] = [
+                        'id' => (int) $m->id,
+                        'etiqueta' => (string) ($m->etiqueta ?? 'S/E'),
+                        'nombre' => (string) $m->nombre,
+                        'tipo' => (string) $m->tipo,
+                        'estado' => (string) ($m->estado_corto ?? $m->estado),
+                        'acta_codigo' => $codigoActa,
+                        'fecha_entrega' => $fechaEntrega,
+                        'area' => $area,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'dispositivos' => $dispositivosVigentes,
+            'mobiliario' => $mobiliarioVigente,
+        ];
     }
 }
