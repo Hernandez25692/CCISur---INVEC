@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActaDescarteController;
 use App\Http\Controllers\AlertaReactivacionController;
 use App\Http\Controllers\AsignacionController;
 use App\Http\Controllers\Auth\PasswordController;
@@ -65,6 +66,15 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/facturas', [FacturaController::class, 'store'])->name('facturas.store');
     Route::put('/facturas/{documento}', [FacturaController::class, 'update'])->name('facturas.update');
     Route::delete('/facturas/{documento}', [FacturaController::class, 'destroy'])->name('facturas.destroy');
+
+    // Módulo de Actas de Descarte (consulta para todos los autenticados; gestión para Admin/Superadmin)
+    Route::get('/actas-descarte', [ActaDescarteController::class, 'index'])->name('actas-descarte.index');
+    Route::get('/actas-descarte/crear', [ActaDescarteController::class, 'create'])->name('actas-descarte.create');
+    Route::post('/actas-descarte', [ActaDescarteController::class, 'store'])->name('actas-descarte.store');
+    Route::get('/actas-descarte/{acta}/pdf', [ActaDescarteController::class, 'pdf'])->name('actas-descarte.pdf');
+    Route::post('/actas-descarte/{acta}/pdf-firmado', [ActaDescarteController::class, 'subirPdfFirmado'])->name('actas-descarte.pdf-firmado');
+    Route::post('/actas-descarte/{acta}/anular', [ActaDescarteController::class, 'anular'])->name('actas-descarte.anular');
+    Route::put('/actas-descarte/firmantes', [ActaDescarteController::class, 'actualizarFirmantes'])->name('actas-descarte.firmantes');
 
     // Gestión de usuarios y catálogos del sistema (exclusivo para el Superadministrador)
     Route::middleware(['can:superadmin'])->group(function () {

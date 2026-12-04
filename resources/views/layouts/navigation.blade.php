@@ -27,6 +27,7 @@
                 ['empleados.index', 'empleados.*', 'fa-users', 'Empleados'],
                 ['asignaciones.index', 'asignaciones.*', 'fa-handshake', 'Asignaciones'],
                 ['devoluciones.index', 'devoluciones.*', 'fa-undo', 'Devoluciones'],
+                ['actas-descarte.index', 'actas-descarte.*', 'fa-file-signature', 'Actas de Descarte'],
             ],
         ];
 

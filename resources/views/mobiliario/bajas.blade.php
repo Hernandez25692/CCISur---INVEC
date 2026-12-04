@@ -13,6 +13,13 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
+                @can('admin')
+                    <a href="{{ route('actas-descarte.create', ['categoria' => 'mobiliario']) }}"
+                        class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-brand-gold text-brand-navy text-sm font-semibold shadow-sm hover:bg-brand-gold-400 transition">
+                        <i class="fas fa-file-signature text-sm" aria-hidden="true"></i>
+                        <span>Levantar Acta de Descarte</span>
+                    </a>
+                @endcan
                 <button type="button"
                     onclick="const f = document.getElementById('filtroMobiliarioBajasForm'); if (f) { const oldAction = f.action; f.action = '{{ route('mobiliario.bajas.exportar') }}'; f.submit(); f.action = oldAction; } else { window.location.href = '{{ route('mobiliario.bajas.exportar', request()->query()) }}'; }"
                     class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold shadow-sm hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 transition cursor-pointer"
@@ -254,21 +261,33 @@
                                                 <span>{{ $m->dadoDeBajaPor->name }}</span>
                                             </div>
                                         @endif
-                                        @can('admin')
-                                            @php
-                                                $plazoVencido = $m->plazoReactivacionExpirado(auth()->user());
-                                                $porVencer = ! $plazoVencido && $m->plazoReactivacionPorVencer(auth()->user());
-                                                $etiquetaPlazo = $m->etiquetaTiempoRestanteReactivacion(auth()->user());
-                                            @endphp
-                                            @if ($etiquetaPlazo)
-                                                <div class="mt-1">
-                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ring-1 ring-inset {{ $plazoVencido ? 'bg-gray-100 text-gray-500 ring-gray-300/70' : ($porVencer ? 'bg-amber-50 text-amber-800 ring-amber-400/50' : 'bg-blue-50 text-blue-700 ring-blue-300/50') }}">
-                                                        <i class="fas {{ $plazoVencido ? 'fa-lock' : 'fa-clock' }} text-[9px]" aria-hidden="true"></i>
-                                                        {{ $etiquetaPlazo }}
-                                                    </span>
-                                                </div>
-                                            @endif
-                                        @endcan
+                                        @php $actaDesc = $m->actaDescarteActiva(); @endphp
+                                        @if ($actaDesc)
+                                            <div class="mt-1">
+                                                <a href="{{ route('actas-descarte.pdf', $actaDesc->id) }}" target="_blank" rel="noopener noreferrer"
+                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ring-1 ring-inset bg-emerald-50 text-emerald-700 ring-emerald-600/20 hover:bg-emerald-100 transition"
+                                                    title="Abrir PDF del Acta de Descarte {{ $actaDesc->codigo }}">
+                                                    <i class="fas fa-file-pdf text-[9px]" aria-hidden="true"></i>
+                                                    {{ $actaDesc->codigo }}
+                                                </a>
+                                            </div>
+                                        @else
+                                            @can('admin')
+                                                @php
+                                                    $plazoVencido = $m->plazoReactivacionExpirado(auth()->user());
+                                                    $porVencer = ! $plazoVencido && $m->plazoReactivacionPorVencer(auth()->user());
+                                                    $etiquetaPlazo = $m->etiquetaTiempoRestanteReactivacion(auth()->user());
+                                                @endphp
+                                                @if ($etiquetaPlazo)
+                                                    <div class="mt-1">
+                                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ring-1 ring-inset {{ $plazoVencido ? 'bg-gray-100 text-gray-500 ring-gray-300/70' : ($porVencer ? 'bg-amber-50 text-amber-800 ring-amber-400/50' : 'bg-blue-50 text-blue-700 ring-blue-300/50') }}">
+                                                            <i class="fas {{ $plazoVencido ? 'fa-lock' : 'fa-clock' }} text-[9px]" aria-hidden="true"></i>
+                                                            {{ $etiquetaPlazo }}
+                                                        </span>
+                                                    </div>
+                                                @endif
+                                            @endcan
+                                        @endif
                                     </td>
                                     <td class="px-4 py-3 whitespace-nowrap text-right">
                                         <div class="inline-flex items-center justify-end gap-1.5">
@@ -288,7 +307,14 @@
                                             </a>
 
                                             @can('admin')
-                                                @if ($plazoVencido ?? $m->plazoReactivacionExpirado(auth()->user()))
+                                                @if ($actaDesc)
+                                                    <a href="{{ route('actas-descarte.pdf', $actaDesc->id) }}" target="_blank" rel="noopener noreferrer"
+                                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition"
+                                                        title="Ver Acta de Descarte {{ $actaDesc->codigo }} (no reactivable)">
+                                                        <i class="fas fa-file-pdf text-[11px]" aria-hidden="true"></i>
+                                                        <span>Ver Acta</span>
+                                                    </a>
+                                                @elseif ($plazoVencido ?? $m->plazoReactivacionExpirado(auth()->user()))
                                                     <button type="button"
                                                         data-swal-plazo-vencido-bien
                                                         data-swal-etiqueta="{{ $m->etiqueta }}"

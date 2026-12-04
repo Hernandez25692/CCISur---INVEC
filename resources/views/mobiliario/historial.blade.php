@@ -8,19 +8,17 @@
         <!-- Encabezado y navegación de retorno inteligente -->
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-                @if ($mobiliario->trashed())
-                    <a href="{{ route('mobiliario.bajas') }}"
-                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-navy hover:text-brand-gold-700 transition mb-2">
-                        <i class="fas fa-arrow-left text-[10px]" aria-hidden="true"></i>
-                        Volver a Mobiliario Dado de Baja
-                    </a>
-                @else
-                    <a href="{{ route('mobiliario.index') }}"
-                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-navy hover:text-brand-gold-700 transition mb-2">
-                        <i class="fas fa-arrow-left text-[10px]" aria-hidden="true"></i>
-                        Volver a Inventario de Mobiliario
-                    </a>
-                @endif
+                @php
+                    $fallbackHistUrl = $mobiliario->trashed() ? route('mobiliario.bajas') : route('mobiliario.index');
+                    $fallbackHistLabel = $mobiliario->trashed() ? 'Volver a Mobiliario Dado de Baja' : 'Volver a Inventario de Mobiliario';
+                    $backHistUrl = \App\Support\SmartBack::url($fallbackHistUrl);
+                    $backHistLabel = \App\Support\SmartBack::label($backHistUrl, $fallbackHistLabel);
+                @endphp
+                <a href="{{ $backHistUrl }}"
+                    class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-navy hover:text-brand-gold-700 transition mb-2">
+                    <i class="fas fa-arrow-left text-[10px]" aria-hidden="true"></i>
+                    {{ $backHistLabel }}
+                </a>
                 <h1 class="text-2xl sm:text-3xl font-bold text-brand-navy">Hoja de Vida del Mobiliario</h1>
                 <p class="mt-1 text-sm text-gray-500">Historial trazable de asignaciones, custodios, mantenimientos y actas</p>
             </div>
@@ -28,7 +26,15 @@
             @can('admin')
                 @if ($mobiliario->trashed())
                     <div class="flex flex-wrap items-center gap-2">
-                        @if ($mobiliario->plazoReactivacionExpirado(auth()->user()))
+                        @php $actaDescarteHist = $mobiliario->actaDescarteActiva(); @endphp
+                        @if ($actaDescarteHist)
+                            <a href="{{ route('actas-descarte.pdf', $actaDescarteHist->id) }}" target="_blank" rel="noopener noreferrer"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition"
+                                title="Ver PDF del Acta de Descarte {{ $actaDescarteHist->codigo }}">
+                                <i class="fas fa-file-pdf text-xs" aria-hidden="true"></i>
+                                <span>Acta {{ $actaDescarteHist->codigo }}</span>
+                            </a>
+                        @elseif ($mobiliario->plazoReactivacionExpirado(auth()->user()))
                             <button type="button"
                                 data-swal-plazo-vencido-bien
                                 data-swal-etiqueta="{{ $mobiliario->etiqueta }}"

@@ -521,7 +521,7 @@ class DispositivoController extends Controller
             ->filter(fn ($valor): bool => filled($valor))
             ->isNotEmpty();
 
-        $dispositivos = $query->latest('deleted_at')->orderByDesc('id')->paginate(15)->withQueryString();
+        $dispositivos = $query->with(['actaDescarteDetalles.actaDescarte'])->latest('deleted_at')->orderByDesc('id')->paginate(15)->withQueryString();
 
         $fallbackUrl = route('dispositivos.index');
         $backUrl = $request->filled('return_to')
@@ -545,6 +545,14 @@ class DispositivoController extends Controller
 
             if (! $dispositivo) {
                 return redirect()->route('dispositivos.bajas')->with('info', 'El dispositivo ya fue reactivado o no se encuentra en bajas.');
+            }
+
+            if ($actaDescarte = $dispositivo->actaDescarteActiva()) {
+                $destino = $request->input('from') === 'historial'
+                    ? route('dispositivos.historial', $dispositivo->id)
+                    : route('dispositivos.bajas');
+
+                return redirect($destino)->with('error', "No se puede reactivar este dispositivo porque ya cuenta con el Acta de Descarte {$actaDescarte->codigo} vigente.");
             }
 
             $user = Auth::user();

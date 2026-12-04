@@ -28,11 +28,13 @@ class AlertasReactivacionInventario
 
             $dispositivos = Dispositivo::onlyTrashed()
                 ->where('deleted_at', '>=', $desde)
+                ->whereDoesntHave('actaDescarteDetalles', fn ($q) => $q->whereHas('actaDescarte', fn ($aq) => $aq->where('estado', \App\Models\ActaDescarte::ESTADO_ACTIVA)))
                 ->get(['id', 'etiqueta', 'nombre', 'deleted_at'])
                 ->filter(fn (Dispositivo $d): bool => $d->plazoReactivacionPorVencer($user));
 
             $mobiliarios = Mobiliario::onlyTrashed()
                 ->where('deleted_at', '>=', $desde)
+                ->whereDoesntHave('actaDescarteDetalles', fn ($q) => $q->whereHas('actaDescarte', fn ($aq) => $aq->where('estado', \App\Models\ActaDescarte::ESTADO_ACTIVA)))
                 ->get(['id', 'etiqueta', 'nombre', 'deleted_at'])
                 ->filter(fn (Mobiliario $m): bool => $m->plazoReactivacionPorVencer($user));
 

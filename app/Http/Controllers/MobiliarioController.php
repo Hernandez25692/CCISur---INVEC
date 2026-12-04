@@ -412,7 +412,7 @@ class MobiliarioController extends Controller
             ->filter(fn ($valor): bool => filled($valor))
             ->isNotEmpty();
 
-        $mobiliarios = $query->latest('deleted_at')->orderByDesc('id')->paginate(15)->withQueryString();
+        $mobiliarios = $query->with(['actaDescarteDetalles.actaDescarte'])->latest('deleted_at')->orderByDesc('id')->paginate(15)->withQueryString();
 
         $fallbackUrl = route('mobiliario.index');
         $backUrl = $request->filled('return_to')
@@ -436,6 +436,14 @@ class MobiliarioController extends Controller
 
             if (! $mobiliario) {
                 return redirect()->route('mobiliario.bajas')->with('info', 'El mobiliario ya fue reactivado o no se encuentra en bajas.');
+            }
+
+            if ($actaDescarte = $mobiliario->actaDescarteActiva()) {
+                $destino = $request->input('from') === 'historial'
+                    ? route('mobiliario.historial', $mobiliario->id)
+                    : route('mobiliario.bajas');
+
+                return redirect($destino)->with('error', "No se puede reactivar este mueble porque ya cuenta con el Acta de Descarte {$actaDescarte->codigo} vigente.");
             }
 
             $user = Auth::user();

@@ -182,6 +182,44 @@ trait TieneEstadoInventario
         return $this->belongsTo(User::class, 'garantia_actualizada_por_user_id');
     }
 
+    public function actaDescarteDetalles(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        $fk = $this instanceof \App\Models\Mobiliario ? 'mobiliario_id' : 'dispositivo_id';
+
+        return $this->hasMany(\App\Models\ActaDescarteDetalle::class, $fk);
+    }
+
+    public function actaDescarteActiva(): ?\App\Models\ActaDescarte
+    {
+        if (! $this->exists) {
+            return null;
+        }
+
+        if ($this->relationLoaded('actaDescarteDetalles')) {
+            foreach ($this->actaDescarteDetalles as $det) {
+                $acta = $det->relationLoaded('actaDescarte') ? $det->actaDescarte : $det->actaDescarte()->first();
+                if ($acta && $acta->estaActiva()) {
+                    return $acta;
+                }
+            }
+
+            return null;
+        }
+
+        $detalle = $this->actaDescarteDetalles()
+            ->whereHas('actaDescarte', fn (Builder $q) => $q->where('estado', \App\Models\ActaDescarte::ESTADO_ACTIVA))
+            ->with('actaDescarte')
+            ->latest('id')
+            ->first();
+
+        return $detalle?->actaDescarte;
+    }
+
+    public function tieneActaDescarteActiva(): bool
+    {
+        return $this->actaDescarteActiva() !== null;
+    }
+
     public function tieneGarantia(): bool
     {
         return $this->documento_garantia_id !== null;
@@ -541,6 +579,10 @@ trait TieneEstadoInventario
      */
     public function plazoReactivacionPorVencer(?User $user = null): bool
     {
+        if ($this->tieneActaDescarteActiva()) {
+            return false;
+        }
+
         $limite = $this->fechaLimiteReactivacion($user);
 
         if (! $limite || now()->greaterThan($limite)) {
