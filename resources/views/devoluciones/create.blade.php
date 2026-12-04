@@ -97,7 +97,7 @@
                 </div>
 
                 {{-- Buscador reactivo (cuando no hay selección) --}}
-                <div x-show="!asignacionSeleccionada" class="relative">
+                <div x-show="!asignacionSeleccionada" @click.away="desplegableAbierto = false" class="relative">
                     <label class="block text-xs font-semibold text-gray-700 mb-1.5">
                         Buscar Asignación Activa <span class="text-red-500">*</span>
                     </label>
@@ -108,62 +108,75 @@
                         <input type="text"
                                x-model="busqueda"
                                @focus="desplegableAbierto = true"
-                               @click.away="desplegableAbierto = false"
-                               placeholder="Escriba el nombre del colaborador, código (EM00X), DNI, placa/etiqueta o nombre del bien..."
+                               @keydown.escape="desplegableAbierto = false"
+                               placeholder="Escriba colaborador, código (EM00X), # de acta (ASIG-...), placa/etiqueta, serie o nombre del bien..."
                                class="block w-full pl-9 pr-4 py-2.5 text-xs rounded-lg border-gray-300 focus:border-brand-navy focus:ring-brand-navy shadow-xs placeholder-gray-400">
                     </div>
 
                     {{-- Desplegable de resultados instantáneos --}}
                     <div x-show="desplegableAbierto && busqueda.trim().length > 0"
-                         class="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-72 overflow-y-auto divide-y divide-gray-100">
+                         class="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-gray-100">
                         <template x-for="item in asignacionesFiltradas" :key="item.id">
-                            <button type="button" 
-                                    @click="seleccionarAsignacion(item)"
-                                    class="w-full text-left p-3.5 hover:bg-gray-50 transition-colors flex items-center justify-between">
+                            <div @click="seleccionarAsignacion(item)"
+                                 role="button"
+                                 tabindex="0"
+                                 @keydown.enter.prevent="seleccionarAsignacion(item)"
+                                 class="w-full text-left p-3.5 hover:bg-gray-50 transition-colors flex items-start justify-between gap-2 cursor-pointer">
                                 <div class="flex items-start gap-3 min-w-0 flex-1">
-                                    <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-bold text-xs"
+                                    <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-bold text-xs mt-0.5"
                                          :class="item.tipo === 'dispositivo' ? 'bg-blue-50 text-blue-700 border border-blue-200' : (item.tipo === 'multiple' ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-amber-50 text-amber-700 border border-amber-200')">
                                         <i :class="item.tipo === 'dispositivo' ? 'fas fa-laptop' : (item.tipo === 'multiple' ? 'fas fa-boxes-stacked' : 'fas fa-chair')"></i>
                                     </div>
                                     <div class="min-w-0 flex-1">
                                         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                            <span class="text-xs font-bold text-gray-900 truncate" x-text="item.destinatario"></span>
-                                            <span x-show="item.colaborador_codigo" class="text-[10px] font-mono font-bold bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded" x-text="item.colaborador_codigo"></span>
-                                            <span x-show="item.acta_codigo" class="text-[10px] font-mono font-semibold bg-brand-navy-50 text-brand-navy px-1.5 py-0.5 rounded border border-brand-navy/10" x-text="item.acta_codigo"></span>
+                                            <span class="text-xs font-bold text-gray-900 break-words" x-text="item.destinatario"></span>
+                                            <span x-show="item.colaborador_codigo" class="text-[10px] font-mono font-bold bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded shrink-0" x-text="item.colaborador_codigo"></span>
+                                            <span x-show="item.acta_codigo" class="text-[10px] font-mono font-semibold bg-brand-navy-50 text-brand-navy px-1.5 py-0.5 rounded border border-brand-navy/10 shrink-0" x-text="item.acta_codigo"></span>
+                                            <span x-show="item.fecha_asignacion && item.fecha_asignacion !== 'N/A'" class="text-[10px] text-gray-400 font-medium shrink-0" x-text="item.fecha_asignacion"></span>
                                             <span class="text-[10px] px-2 py-0.5 rounded-full font-medium shrink-0"
                                                   :class="item.es_area_comun ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-600'"
                                                   x-text="item.es_area_comun ? 'Área Común' : 'Colaborador'"></span>
                                         </div>
-                                        <div class="text-[11px] text-gray-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                                        <div class="text-[11px] text-gray-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                                             <span class="font-mono font-semibold text-brand-navy bg-gray-100 px-1.5 py-0.2 rounded border border-gray-200 shrink-0" x-text="item.bien_etiqueta"></span>
                                             <span class="font-medium text-gray-700 break-words" x-text="item.bien_nombre"></span>
-                                            <span class="text-gray-400">&bull;</span>
-                                            <span class="truncate" x-text="item.area"></span>
+                                            <span x-show="item.bienes && item.bienes.length > 1" class="text-[10px] text-purple-700 font-semibold shrink-0" x-text="'(' + resumenConteoTipos(item) + ')'"></span>
+                                            <span class="text-gray-400 hidden sm:inline">&bull;</span>
+                                            <span class="break-words" x-text="item.area"></span>
                                         </div>
                                         <template x-if="item.bienes && item.bienes.length > 1">
-                                            <div class="mt-1.5 flex flex-wrap items-center gap-1">
-                                                <template x-for="b in bienesResumenBusqueda(item)" :key="b.detalle_id">
-                                                    <span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border"
-                                                          :class="coincideBienConBusqueda(b) ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold' : 'bg-gray-50 text-gray-600 border-gray-200'">
-                                                        <i :class="b.tipo === 'dispositivo' ? 'fas fa-laptop text-[9px]' : 'fas fa-chair text-[9px]'" aria-hidden="true"></i>
-                                                        <span class="font-mono" x-text="b.etiqueta"></span>
-                                                        <span class="truncate max-w-[140px]" x-text="b.nombre"></span>
-                                                    </span>
-                                                </template>
-                                                <span x-show="item.bienes.length > bienesResumenBusqueda(item).length"
-                                                      class="text-[10px] text-gray-400 font-medium px-1"
-                                                      x-text="'+' + (item.bienes.length - bienesResumenBusqueda(item).length) + ' más'"></span>
+                                            <div class="mt-2">
+                                                <div class="flex flex-wrap items-start gap-1.5">
+                                                    <template x-for="b in bienesVisiblesEnDropdown(item)" :key="b.detalle_id">
+                                                        <span class="inline-flex items-start gap-1.5 text-[10px] leading-snug px-2 py-1 rounded-md border max-w-full"
+                                                              :class="coincideBienConBusqueda(b) ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold ring-1 ring-emerald-200' : 'bg-gray-50 text-gray-600 border-gray-200'">
+                                                            <i :class="b.tipo === 'dispositivo' ? 'fas fa-laptop text-[9px] text-blue-600 mt-0.5 shrink-0' : 'fas fa-chair text-[9px] text-amber-600 mt-0.5 shrink-0'" aria-hidden="true"></i>
+                                                            <span class="break-words">
+                                                                <span class="font-mono font-semibold text-brand-navy mr-1" x-text="b.etiqueta"></span><span x-text="b.nombre"></span>
+                                                            </span>
+                                                        </span>
+                                                    </template>
+                                                    <template x-if="item.bienes.length > 4">
+                                                        <button type="button"
+                                                                @click.stop="toggleExpandirDropdown(item.id)"
+                                                                class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 transition cursor-pointer shrink-0">
+                                                            <span x-text="estaExpandidoDropdown(item.id) ? 'Ver menos' : ('+' + (item.bienes.length - bienesVisiblesEnDropdown(item).length) + ' más · Ver todos')"></span>
+                                                            <i class="fas fa-chevron-down text-[8px] transition-transform duration-150"
+                                                               :class="estaExpandidoDropdown(item.id) ? 'rotate-180' : ''" aria-hidden="true"></i>
+                                                        </button>
+                                                    </template>
+                                                </div>
                                             </div>
                                         </template>
                                     </div>
                                 </div>
-                                <div class="text-right shrink-0 ml-2 sm:ml-4">
-                                    <span class="text-[11px] sm:text-xs font-semibold text-brand-navy bg-brand-navy-50 px-2 sm:px-2.5 py-1 rounded-md border border-brand-navy/10 hover:bg-brand-navy hover:text-white transition">
+                                <div class="text-right shrink-0 ml-2 sm:ml-4 mt-0.5">
+                                    <span class="inline-block text-[11px] sm:text-xs font-semibold text-brand-navy bg-brand-navy-50 px-2 sm:px-2.5 py-1 rounded-md border border-brand-navy/10 hover:bg-brand-navy hover:text-white transition">
                                         <span class="hidden sm:inline">Seleccionar &rarr;</span>
                                         <span class="sm:hidden"><i class="fas fa-chevron-right text-[10px]"></i></span>
                                     </span>
                                 </div>
-                            </button>
+                            </div>
                         </template>
                         <div x-show="asignacionesFiltradas.length === 0" class="p-6 text-center text-xs text-gray-500">
                             No se encontraron asignaciones activas que coincidan con la búsqueda.
@@ -421,6 +434,7 @@
                 asignacionSeleccionada: @js($preseleccionado),
                 busqueda: '',
                 desplegableAbierto: false,
+                expandidosDropdown: {},
 
                 init() {
                     if (this.asignacionSeleccionada && this.asignacionSeleccionada.bienes && (this.asignacionSeleccionada.bienes.length > 1 || this.asignacionSeleccionada.tipo === 'multiple')) {
@@ -447,13 +461,32 @@
                         || (b.tipo && b.tipo.toLowerCase().includes(q));
                 },
 
-                bienesResumenBusqueda(item) {
-                    if (!item || !item.bienes) return [];
-                    const coincidentes = item.bienes.filter(b => this.coincideBienConBusqueda(b));
-                    if (coincidentes.length > 0) {
-                        return coincidentes.slice(0, 4);
+                estaExpandidoDropdown(id) {
+                    return !!this.expandidosDropdown[id];
+                },
+
+                toggleExpandirDropdown(id) {
+                    this.expandidosDropdown[id] = !this.expandidosDropdown[id];
+                },
+
+                resumenConteoTipos(item) {
+                    if (!item || !Array.isArray(item.bienes)) return '';
+                    const disp = item.bienes.filter(b => b.tipo === 'dispositivo').length;
+                    const mob = item.bienes.filter(b => b.tipo === 'mobiliario').length;
+                    const partes = [];
+                    if (disp > 0) partes.push(disp + (disp === 1 ? ' disp.' : ' disp.'));
+                    if (mob > 0) partes.push(mob + (mob === 1 ? ' mob.' : ' mob.'));
+                    return partes.join(' · ');
+                },
+
+                bienesVisiblesEnDropdown(item) {
+                    if (!item || !Array.isArray(item.bienes)) return [];
+                    if (this.estaExpandidoDropdown(item.id)) {
+                        return item.bienes;
                     }
-                    return item.bienes.slice(0, 3);
+                    const coincidentes = item.bienes.filter(b => this.coincideBienConBusqueda(b));
+                    const restantes = item.bienes.filter(b => !this.coincideBienConBusqueda(b));
+                    return [...coincidentes, ...restantes].slice(0, 4);
                 },
 
                 get asignacionesFiltradas() {
